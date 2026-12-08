@@ -1,0 +1,64 @@
+{
+  "name": "@trinity-cosmic-oracle/mcp-server",
+  "description": "Read-only MCP server for Trinity Cosmic Oracle: live $2.50 price, order status, independent drand verification, tested Solidity and Seed Anchor help for Base and Arbitrum. Run with npx.",
+  "version": "1.0.0",
+  "license": "MIT",
+  "author": "Trinity Cosmic Oracle <oracle@trinityoracle.dev>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Trinity-Cosmic-Oracle/trinity-cosmic-oracle-js.git",
+    "directory": "packages/mcp-server"
+  },
+  "bugs": {
+    "url": "https://github.com/Trinity-Cosmic-Oracle/trinity-cosmic-oracle-js/issues"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=18.17"
+  },
+  "sideEffects": false,
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "homepage": "https://trinityoracle.dev",
+  "mcpName": "dev.trinityoracle/oracle",
+  "exports": {
+    ".": {
+      "types": "./src/server.d.mts",
+      "default": "./src/server.mjs"
+    },
+    "./package.json": "./package.json"
+  },
+  "main": "./src/server.mjs",
+  "types": "./src/server.d.mts",
+  "bin": {
+    "mcp-server": "bin/mcp-server.mjs",
+    "trinity-oracle-mcp": "bin/mcp-server.mjs"
+  },
+  "files": [
+    "src",
+    "bin",
+    "README.md",
+    "LICENSE"
+  ],
+  "dependencies": {
+    "@trinity-cosmic-oracle/sdk": "^1.0.0",
+    "@trinity-cosmic-oracle/seed-anchor": "^1.0.0"
+  },
+  "keywords": [
+    "mcp",
+    "mcp-server",
+    "model-context-protocol",
+    "ai-agent",
+    "claude",
+    "cursor",
+    "verifiable-randomness",
+    "chainlink-vrf-alternative",
+    "randomness",
+    "base",
+    "arbitrum",
+    "solidity",
+    "drand"
+  ]
+}

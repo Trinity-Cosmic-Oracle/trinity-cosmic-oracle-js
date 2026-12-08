@@ -1,0 +1,82 @@
+import type { Contract, Provider, Signer, TransactionReceipt } from "ethers";
+export { ORACLE_ABI } from "./abi.mjs";
+
+/** Live contract address (same on Base and Arbitrum One). */
+export declare const ORACLE_ADDRESS: "0xf6D7335C95239DD697518e575cb0caFD5560099c";
+/** The only terms hash the live operator serves. */
+export declare const SOURCE_TERMS_HASH: "0x3d823e84110f9acee2dc0c0108d24732c8817cff92d838b32ac7e61bcd02f083";
+export declare const LEGACY_TERMS_HASH: string;
+export declare const DEFAULT_DEADLINE_SECONDS: 1020;
+export declare const MAX_DEADLINE_SECONDS: 10800;
+export declare const USD_FEE_MICROS: bigint;
+export declare const WEBSITE: "https://trinityoracle.dev";
+
+export type ChainKey = "base" | "arbitrum";
+export type ChainInput = ChainKey | "arbitrum-one" | 8453 | 42161 | "8453" | "42161" | bigint;
+export interface ChainInfo {
+  readonly key: ChainKey; readonly name: string; readonly chainId: 8453 | 42161;
+  readonly usdc: string; readonly rpc: readonly string[]; readonly explorer: string;
+}
+export declare const CHAINS: { readonly base: ChainInfo; readonly arbitrum: ChainInfo };
+export type OrderState = "Unknown" | "Escrowed" | "Delivered" | "Refunded" | "RevenuePaid" | "RefundWithdrawn";
+export declare const ORDER_STATES: readonly OrderState[];
+export declare const ASSETS: { readonly ETH: 0; readonly USDC: 1 };
+export declare function chainFor(input: ChainInput | string | number): ChainInfo;
+export declare function deadlineFromNow(seconds?: number, nowSeconds?: number): number;
+
+// ---- public reads (no wallet, no API key)
+export interface ReadOptions { chain?: ChainInput; rpc?: string | string[] }
+export declare function rpcCall(urls: readonly string[], method: string, params: unknown[], opts?: { timeoutMs?: number }): Promise<any>;
+export declare function quote(options?: ReadOptions): Promise<{ chain: ChainKey; chainId: number; usd: number; usdFeeMicros: bigint; ethFeeWei: bigint }>;
+export declare function requestIdFromPayment(options: ReadOptions & { paymentTx: string }): Promise<string | null>;
+export interface OrderView {
+  chain: ChainKey; chainId: number; found: boolean; reason?: string; requestId?: string;
+  state?: OrderState; payer?: string; requestHash?: string; paymentId?: string; asset?: "ETH" | "USDC"; amount?: bigint;
+  paidAt?: number; deliveryDeadline?: number;
+  /** 32-byte random result once delivered, otherwise null. */
+  result?: string | null;
+  challengeUntil?: number | null;
+  /** true only after delivery AND after the challenge window closed. Use the result only then. */
+  final?: boolean; refundable?: boolean; explorer?: string;
+}
+export declare function getOrder(options: ReadOptions & { requestId?: string; paymentTx?: string; nowSeconds?: number }): Promise<OrderView>;
+
+// ---- independent verification (public RPCs + drand relays only)
+export interface Gate { gate: 1 | 2 | 3; status: "PASS" | "WAIT" | "FAIL"; detail: string }
+export interface Verification {
+  chain: ChainKey; chainId: number; paymentTx: string;
+  verdict: "PASS" | "WAIT" | "FAIL"; gates: Gate[]; requestId?: string; round?: number; result?: string;
+}
+export declare function verifyOrder(options: ReadOptions & { paymentTx: string; nowSeconds?: number }): Promise<Verification>;
+export declare function manifestFor(binding: Record<string, unknown> & { requestHash: string; paidAt: number; observationDeadline: number }): { round: number; publishTime: number; [k: string]: unknown };
+export declare function resultHashFor(manifest: object, randomnessHex: string): string;
+export declare function verifyPulse(pulse: { round: number; randomness: string; signature: string }, round: number): Promise<void>;
+export declare function fetchPulse(round: number, relays?: readonly string[]): Promise<{ round: number; randomness: string; signature: string }>;
+export declare function canonical(value: unknown): string;
+export declare const QUICKNET: Readonly<Record<string, unknown>>;
+export declare const DRAND_RELAYS: readonly string[];
+
+// ---- placing orders with your own ethers v6 signer
+export declare const ORACLE_HUMAN_ABI: readonly string[];
+export interface OrderOptions {
+  signer: Signer;
+  /** Per-order salt (nonzero bytes32). Random when omitted. */
+  nonce?: string;
+  /** Absolute Unix-seconds deadline. Default: latest block time + 1020 s. */
+  deadline?: number;
+  deadlineSeconds?: number;
+}
+export interface PlacedOrder { requestId: string; paymentTx: string; deadline: number; receipt: TransactionReceipt }
+export declare function connectOracle(options: { signer?: Signer; provider?: Provider; address?: string }): Promise<{ oracle: Contract; chain: ChainInfo }>;
+export declare function requestWithEth(options: OrderOptions): Promise<PlacedOrder>;
+export declare function requestWithUsdc(options: OrderOptions): Promise<PlacedOrder>;
+export declare function requestWithUsdcPermit(options: OrderOptions & { permitDeadline?: number }): Promise<PlacedOrder>;
+export declare function requestFromCredit(options: OrderOptions & { asset?: 0 | 1 }): Promise<PlacedOrder>;
+export declare function depositEth(options: { signer: Signer; amount: bigint }): Promise<TransactionReceipt | null>;
+export declare function depositUsdc(options: { signer: Signer; amount: bigint }): Promise<TransactionReceipt | null>;
+export declare function claimRefund(options: { signer: Signer; requestId: string }): Promise<TransactionReceipt | null>;
+export declare function withdrawCredit(options: { signer: Signer; asset: 0 | 1; amount: bigint }): Promise<TransactionReceipt | null>;
+export declare function readOrder(options: { signer?: Signer; provider?: Provider; requestId: string }): Promise<{
+  state: OrderState; result: string | null; challengeUntil: number; final: boolean;
+  payer: string; asset: "ETH" | "USDC"; amount: bigint; deliveryDeadline: number;
+}>;

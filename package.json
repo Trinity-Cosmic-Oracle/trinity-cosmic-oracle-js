@@ -1,0 +1,13 @@
+{
+  "name": "trinity-cosmic-oracle-js",
+  "private": true,
+  "license": "MIT",
+  "workspaces": [
+    "packages/sdk",
+    "packages/seed-anchor",
+    "packages/mcp-server"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  }
+}

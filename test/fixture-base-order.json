@@ -1,0 +1,24 @@
+{
+ "binding": {
+  "chainId": 8453,
+  "service": "0xf6d7335c95239dd697518e575cb0cafd5560099c",
+  "payer": "0xac36b38861964947344ad6aa2b833761742d7a74",
+  "requestId": "0xeeef9e19bc489b590e611c2cc24b584acd908921da0b4c41e044459044a604fb",
+  "paymentId": "0x45e0172ca049f766148e575ff69a0ba3998866cbf0dcd09bcc69734732311248",
+  "paymentTransactionHash": "0x4773c6a82d297e23122fc530944e7a36b5bd764d929226d2863cc5212d44fd59",
+  "requestHash": "0x3d823e84110f9acee2dc0c0108d24732c8817cff92d838b32ac7e61bcd02f083",
+  "paidAt": 1796408728,
+  "observationNotBefore": 1796408728,
+  "observationDeadline": 1796409707,
+  "serviceFeeWei": "1619164811914455"
+ },
+ "round": 34535142,
+ "publishTime": 1796408790,
+ "pulse": {
+  "round": 34535142,
+  "randomness": "259b710c7acf4f77fdae84d21d293b12e8a99aa7484f35acfc30bb901edf0c4c",
+  "signature": "a059fd762bc1bfe858d5abd0ae0445305ab1d4ac6553e3991d99a9a24cec023f4895a206a0b31310c8e2e66ebd4c1871"
+ },
+ "resultHash": "0x83f938cff3f987a8d5e29c09848f901acc2fe6ef7985134112c20dd85ece2fa3",
+ "observedAt": 1796408790
+}

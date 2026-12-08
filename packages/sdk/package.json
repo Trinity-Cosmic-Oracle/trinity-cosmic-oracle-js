@@ -1,0 +1,71 @@
+{
+  "name": "@trinity-cosmic-oracle/sdk",
+  "description": "Verifiable randomness on Base and Arbitrum One for $2.50 flat: Solidity interface + examples, ethers v6 / viem client, and an npx verifier that re-checks any order against drand.",
+  "version": "1.0.0",
+  "license": "MIT",
+  "author": "Trinity Cosmic Oracle <oracle@trinityoracle.dev>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Trinity-Cosmic-Oracle/trinity-cosmic-oracle-js.git",
+    "directory": "packages/sdk"
+  },
+  "bugs": {
+    "url": "https://github.com/Trinity-Cosmic-Oracle/trinity-cosmic-oracle-js/issues"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=18.17"
+  },
+  "sideEffects": false,
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "homepage": "https://trinityoracle.dev",
+  "exports": {
+    ".": {
+      "types": "./src/index.d.mts",
+      "default": "./src/index.mjs"
+    },
+    "./abi": {
+      "types": "./src/abi.d.mts",
+      "default": "./src/abi.mjs"
+    },
+    "./contracts/*": "./contracts/*",
+    "./package.json": "./package.json"
+  },
+  "main": "./src/index.mjs",
+  "types": "./src/index.d.mts",
+  "bin": {
+    "trinity-oracle": "bin/trinity-oracle.mjs",
+    "sdk": "bin/trinity-oracle.mjs"
+  },
+  "files": [
+    "src",
+    "bin",
+    "contracts",
+    "README.md",
+    "LICENSE"
+  ],
+  "dependencies": {
+    "ethers": "^6.13.0",
+    "drand-client": "1.4.2"
+  },
+  "keywords": [
+    "verifiable-randomness",
+    "vrf",
+    "chainlink-vrf-alternative",
+    "randomness-oracle",
+    "oracle",
+    "drand",
+    "base",
+    "arbitrum",
+    "solidity",
+    "raffle",
+    "nft-reveal",
+    "usdc",
+    "web3",
+    "ethers",
+    "viem"
+  ]
+}

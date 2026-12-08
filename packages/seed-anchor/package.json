@@ -1,0 +1,62 @@
+{
+  "name": "@trinity-cosmic-oracle/seed-anchor",
+  "description": "Provably fair seed anchoring for crypto casinos and sweepstakes: commit sha256(serverSeed), anchor it to one $2.50 Trinity Cosmic Oracle draw on Base or Arbitrum, derive HMAC-SHA256 game seeds, verify offline.",
+  "version": "1.0.0",
+  "license": "MIT",
+  "author": "Trinity Cosmic Oracle <oracle@trinityoracle.dev>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Trinity-Cosmic-Oracle/trinity-cosmic-oracle-js.git",
+    "directory": "packages/seed-anchor"
+  },
+  "bugs": {
+    "url": "https://github.com/Trinity-Cosmic-Oracle/trinity-cosmic-oracle-js/issues"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=18.17"
+  },
+  "sideEffects": false,
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "homepage": "https://trinityoracle.dev/seed-anchor",
+  "exports": {
+    ".": {
+      "types": "./src/index.d.mts",
+      "default": "./src/index.mjs"
+    },
+    "./package.json": "./package.json"
+  },
+  "main": "./src/index.mjs",
+  "types": "./src/index.d.mts",
+  "bin": {
+    "seed-anchor": "bin/seed-anchor.mjs"
+  },
+  "files": [
+    "src",
+    "bin",
+    "examples",
+    "README.md",
+    "LICENSE"
+  ],
+  "dependencies": {
+    "ethers": "^6.13.0"
+  },
+  "keywords": [
+    "provably-fair",
+    "seed-anchor",
+    "crypto-casino",
+    "crash-game",
+    "igaming",
+    "sweepstakes",
+    "hmac-sha256",
+    "server-seed",
+    "verifiable-randomness",
+    "drand",
+    "raffle",
+    "base",
+    "arbitrum"
+  ]
+}
