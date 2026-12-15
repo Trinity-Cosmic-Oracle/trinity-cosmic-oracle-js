@@ -26,3 +26,7 @@ forge build       # compiles the bundled Solidity
 ```
 
 MIT License
+
+## Try the MCP Server on Glama
+
+Browse all 9 tools, inspect the live TDQS quality score, and test the server online with [MCP Inspector](https://glama.ai/mcp/inspector) via our verified [Trinity Cosmic Oracle Glama MCP listing](https://glama.ai/mcp/connectors/dev.trinityoracle/oracle).
