@@ -15,3 +15,7 @@ export {
   connectFastLane, buyFastLanePackWithEth, buyFastLanePackWithUsdc, buyFastLanePackWithUsdcPermit,
   requestFast, requestFastWithEth, requestFastWithUsdc, claimFastRefund, withdrawFastRefundCredit, readFastLaneRequest,
 } from "./client.mjs";
+export {
+  verifyBeaconPacket, fetchAndVerifyBeacon,
+  BEACON_CONTRACT_VERSION, QUANTIZATION_VERSION, BEACON_EXPECTED_KEY_ID, BEACON_EXPECTED_PUBLIC_KEY,
+} from "./beacon.mjs";

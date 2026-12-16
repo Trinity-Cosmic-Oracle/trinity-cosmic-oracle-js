@@ -30,8 +30,10 @@ test("stdio handshake, tool list and offline tools (including Fast Lane)", async
   const byId = Object.fromEntries(r.map(x => [x.id, x]));
   assert.equal(r.length, 7);
   assert.equal(byId[1].result.protocolVersion, "2025-06-18");
-  assert.equal(byId[1].result.serverInfo.version, "1.1.0");
+  assert.equal(byId[1].result.serverInfo.version, "1.2.0");
   assert.deepEqual(byId[2].result.tools.map(t => t.name).sort(), [
+    "get_beacon_health",
+    "get_cosmic_beacon_latest",
     "get_fast_lane_status",
     "get_integration_snippet",
     "get_order_status",

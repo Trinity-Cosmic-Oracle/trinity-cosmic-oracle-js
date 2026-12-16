@@ -2,7 +2,7 @@
 // Trinity Cosmic Oracle command line. Reads public chain RPCs and drand relays only.
 import { fileURLToPath } from "node:url";
 import {
-  verifyOrder, verifyFastLaneOrder, quote, quoteFastLane, getOrder, getFastLaneOrder,
+  verifyOrder, verifyFastLaneOrder, fetchAndVerifyBeacon, quote, quoteFastLane, getOrder, getFastLaneOrder,
   CHAINS, ORACLE_ADDRESS, FAST_LANE_ADDRESS, SOURCE_TERMS_HASH, WEBSITE,
 } from "../src/index.mjs";
 
@@ -11,6 +11,7 @@ const HELP = `Trinity Cosmic Oracle — verifiable randomness on Base and Arbitr
 Usage:
   npx @trinity-cosmic-oracle/sdk verify <base|arbitrum> <paymentTxHash> [--rpc URL] [--json]
   npx @trinity-cosmic-oracle/sdk verify-fast <base|arbitrum> <requestId|requestTxHash> [--rpc URL] [--json]
+  npx @trinity-cosmic-oracle/sdk verify-beacon [sequence] [--base-url URL] [--json]
   npx @trinity-cosmic-oracle/sdk status <base|arbitrum> <requestId|paymentTxHash> [--rpc URL]
   npx @trinity-cosmic-oracle/sdk status-fast <base|arbitrum> <requestId|requestTxHash> [--rpc URL]
   npx @trinity-cosmic-oracle/sdk quote [base|arbitrum]
@@ -23,8 +24,19 @@ const json = v => JSON.stringify(v, (_k, x) => typeof x === "bigint" ? x.toStrin
 
 async function main(argv) {
   const flag = n => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : undefined; };
-  const rpc = flag("--rpc"), asJson = argv.includes("--json");
-  const [cmd, a, b] = argv.filter((x, i) => !x.startsWith("--") && argv[i - 1] !== "--rpc");
+  const rpc = flag("--rpc"), baseUrl = flag("--base-url"), asJson = argv.includes("--json");
+  const [cmd, a, b] = argv.filter((x, i) => !x.startsWith("--") && argv[i - 1] !== "--rpc" && argv[i - 1] !== "--base-url");
+  if (cmd === "verify-beacon") {
+    const seq = a !== undefined ? Number(a) : undefined;
+    if (seq !== undefined && (!Number.isInteger(seq) || seq < 1)) { console.error(HELP); return 2; }
+    const rep = await fetchAndVerifyBeacon({ sequence: seq, baseUrl });
+    if (asJson) { console.log(json(rep)); }
+    else {
+      console.log(`Cosmic Entropy Beacon packet #${rep.sequence} — ${rep.ok ? "VERIFIED (7/7)" : "FAILED"}`);
+      for (const s of rep.steps) console.log(`  [${s.skipped ? "SKIP" : s.passed ? "PASS" : "FAIL"}] ${s.title}: ${s.detail}`);
+    }
+    return rep.ok ? 0 : 1;
+  }
   if (cmd === "verify") {
     if (!a || !b) { console.error(HELP); return 2; }
     const v = await verifyOrder({ chain: a, paymentTx: b, rpc });

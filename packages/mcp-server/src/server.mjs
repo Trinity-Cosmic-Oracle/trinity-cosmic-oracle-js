@@ -11,7 +11,7 @@ import {
 } from "@trinity-cosmic-oracle/sdk";
 import { verifyAnchoredSeed, commitmentFor } from "@trinity-cosmic-oracle/seed-anchor";
 
-export const VERSION = "1.1.0";
+export const VERSION = "1.2.0";
 const require = createRequire(import.meta.url);
 const CONTRACTS_DIR = join(dirname(require.resolve("@trinity-cosmic-oracle/sdk/package.json")), "contracts");
 const CONTRACTS = {
@@ -55,10 +55,11 @@ export const FACTS = {
     verifyCli: "npx @trinity-cosmic-oracle/sdk verify <base|arbitrum> <paymentTxHash>",
     verifyFastCli: "npx @trinity-cosmic-oracle/sdk verify-fast <base|arbitrum> <requestId|requestTx>",
     seedAnchor: "npm install @trinity-cosmic-oracle/seed-anchor ethers",
+    verifyBeaconCli: "npx @trinity-cosmic-oracle/sdk verify-beacon [sequence]",
     solidityImport: 'import "@trinity-cosmic-oracle/sdk/contracts/ITrinityOracleV2.sol";',
     fastLaneImport: 'import "@trinity-cosmic-oracle/sdk/contracts/ITrinityFastLaneV1.sol";',
   },
-  links: { website: WEBSITE, llms: `${WEBSITE}/llms.txt`, seedAnchor: `${WEBSITE}/seed-anchor`, remoteMcp: `${WEBSITE}/api/oracle-v2/mcp` },
+  links: { website: WEBSITE, beacon: `${WEBSITE}/beacon`, architecture: `${WEBSITE}/architecture`, llms: `${WEBSITE}/llms.txt`, seedAnchor: `${WEBSITE}/seed-anchor`, remoteMcp: `${WEBSITE}/api/oracle-v2/mcp` },
 };
 
 export const SNIPPET = `// SPDX-License-Identifier: MIT
@@ -173,6 +174,16 @@ export const TOOLS = [
         result_hash: { ...HASH, description: "Delivered Oracle result (requests(requestId).resultHash)" },
         commitment: { ...HASH, description: "Published commitment to check" },
         game_seed: { type: "string", description: "Claimed game seed (hex) to check" } } }, annotations: { ...RO, openWorldHint: false } },
+  { name: "get_cosmic_beacon_latest",
+    description: "Read the latest 60-second signed Cosmic Entropy Beacon packet (Ed25519 hash chain + 7 NOAA SWPC space-weather provenance feeds + deterministic cosmic-quantization/v1 Merkle root) with a top-level usage_boundary circuit breaker. Use ONLY for public space-weather provenance or offline verification demos. Do NOT use for adversarial randomness, raffles, NFT reveals, or casino outcomes — use prepare_fast_lane_tx, get_integration_snippet, or seed_anchor instead.",
+    inputSchema: { type: "object", additionalProperties: false,
+      properties: {
+        include_all_feeds: { type: "boolean", description: "Include full URLs, ages, and fail-closed errors for all 7 NOAA SWPC feeds (default false)." },
+        include_merkle_proof: { type: "boolean", description: "Include all 7 Merkle leaves, proofs, and solidity_inputs when status is READY (default false)." },
+      } }, annotations: RO },
+  { name: "get_beacon_health",
+    description: "Read live operational health, full-history Ed25519 audit status, public GitHub witness continuity (Trinity-Cosmic-Oracle/beacon-witness), and preserved Mainnet Launch Chapter display metadata (packets since Dec 3, 2026 baseline #59,478) for the Cosmic Entropy Beacon.",
+    inputSchema: { type: "object", additionalProperties: false, properties: {} }, annotations: RO },
 ];
 
 const PROTOCOLS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
@@ -292,6 +303,73 @@ async function callTool(name, a) {
     if (a.result_hash == null) return { commitment: commitmentFor(a.server_seed), note: "Use this commitment as the order nonce and publish it." };
     need(isHash(a.result_hash), "result_hash must be a 0x-prefixed 32-byte hex value");
     return verifyAnchoredSeed({ serverSeed: a.server_seed, resultHash: a.result_hash, commitment: a.commitment, gameSeed: a.game_seed });
+  }
+  if (name === "get_cosmic_beacon_latest") {
+    const [pktRes, pkRes] = await Promise.all([
+      fetch(`${WEBSITE}/api/beacon/current`, { signal: AbortSignal.timeout(10000) }),
+      fetch(`${WEBSITE}/api/beacon/public-key`, { signal: AbortSignal.timeout(10000) }).catch(() => null),
+    ]);
+    if (!pktRes.ok) throw new Error(`Beacon current returned HTTP ${pktRes.status}`);
+    const packet = await pktRes.json();
+    const pkDoc = pkRes && pkRes.ok ? await pkRes.json() : null;
+    const sp = packet?.signed_payload ?? {};
+    const ctx = sp?.cosmic_context ?? {};
+    const sources = Array.isArray(ctx?.sources) ? ctx.sources : [];
+    const deriv = sp?.cosmic_derivation ?? {};
+    const includeAll = a.include_all_feeds === true;
+    const includeMerkle = a.include_merkle_proof === true;
+    return {
+      usage_boundary: {
+        allowed_uses: ["public_space_weather_provenance", "signed_60s_heartbeat_monitoring", "independent_ed25519_hash_chain_verification", "cosmic_quantization_v1_and_merkle_inspection"],
+        prohibited_uses: ["adversarial_onchain_randomness", "raffle_or_lottery_winner_selection", "casino_or_game_outcome_generation", "nft_mint_or_trait_reveal_randomness"],
+        do_not_use_for_adversarial_randomness: true,
+        why: "The Cosmic Beacon signs public NOAA SWPC space-weather telemetry plus operator os.urandom. It is NOT a VRF and has no future-lock anti-grinding guarantee.",
+        use_instead: {
+          fast_onchain_games: "Use TrinityFastLaneV1 (prepare_fast_lane_tx / get_integration_snippet topic='fast_lane')",
+          scheduled_raffles_and_daos: "Use TrinityOracleV2 (get_integration_snippet topic='eth_pull')",
+          offchain_casinos: "Use Seed Anchor (seed_anchor)",
+        },
+      },
+      contract_version: sp?.contract_version ?? "cosmic-entropy-beacon/v1",
+      sequence: sp?.sequence ?? null,
+      published_at: sp?.published_at ?? null,
+      packet_hash: packet?.packet_hash ?? null,
+      previous_packet_hash: sp?.previous_packet_hash ?? null,
+      key_id: packet?.signature?.key_id ?? pkDoc?.key_id ?? null,
+      public_key: pkDoc?.public_key ?? null,
+      random_value: sp?.random_value ?? null,
+      cosmic_context: {
+        collected_at: ctx?.collected_at ?? null,
+        overall_status: ctx?.overall_status ?? null,
+        live_feed_count: sources.filter((s) => s?.status === "LIVE").length,
+        total_feed_count: sources.length,
+        feeds: sources.map((s) => includeAll ? s : { source: s?.source, status: s?.status, value: s?.value ?? null }),
+      },
+      cosmic_derivation: {
+        version: deriv?.version ?? null,
+        status: deriv?.status ?? null,
+        reasons: deriv?.reasons ?? [],
+        quantized_uint32: deriv?.quantized_uint32 ?? null,
+        merkle_root: deriv?.merkle_root ?? null,
+        value_hex: deriv?.value_hex ?? null,
+        ...(includeMerkle && deriv?.status === "READY" ? { leaves: deriv?.leaves, proofs: deriv?.proofs, solidity_inputs: deriv?.solidity_inputs } : {}),
+      },
+      links: { inspector: `${WEBSITE}/beacon`, architecture: `${WEBSITE}/architecture`, public_witness: "https://github.com/Trinity-Cosmic-Oracle/beacon-witness", verify_cli: "npx @trinity-cosmic-oracle/sdk verify-beacon" },
+    };
+  }
+  if (name === "get_beacon_health") {
+    const [hRes, lcRes] = await Promise.all([
+      fetch(`${WEBSITE}/api/beacon/health`, { signal: AbortSignal.timeout(10000) }),
+      fetch(`${WEBSITE}/api/trinity/oracle/beacon-launch/status`, { signal: AbortSignal.timeout(5000) }).catch(() => null),
+    ]);
+    if (!hRes.ok) throw new Error(`Beacon health returned HTTP ${hRes.status}`);
+    const health = await hRes.json();
+    let launchChapter = null;
+    if (lcRes && lcRes.ok) {
+      const lc = await lcRes.json().catch(() => null);
+      if (lc?.schema === "trinity-beacon-launch-chapter/v1" && lc?.state !== "UNAVAILABLE") launchChapter = lc;
+    }
+    return { ...health, mainnet_launch_chapter: launchChapter, links: { inspector: `${WEBSITE}/beacon`, architecture: `${WEBSITE}/architecture`, public_witness: "https://github.com/Trinity-Cosmic-Oracle/beacon-witness" } };
   }
   return undefined;
 }

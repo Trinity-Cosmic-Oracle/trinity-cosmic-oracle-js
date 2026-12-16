@@ -128,3 +128,41 @@ export declare function readFastLaneRequest(options: { signer?: Signer; provider
   status: FastLaneState; consumer: string; targetRound: number; requestedAt: number;
   refundAfter: number; callbackGasLimit: number; randomWord: string | null; refundable: boolean;
 }>;
+
+export declare const BEACON_CONTRACT_VERSION: string;
+export declare const QUANTIZATION_VERSION: string;
+export declare const BEACON_EXPECTED_KEY_ID: string;
+export declare const BEACON_EXPECTED_PUBLIC_KEY: string;
+
+export interface BeaconVerificationStep {
+  id: string;
+  title: string;
+  passed: boolean;
+  skipped?: boolean;
+  detail: string;
+}
+
+export interface BeaconVerificationReport {
+  ok: boolean;
+  sequence: number | null;
+  steps: BeaconVerificationStep[];
+  computed: {
+    keyId: string | null;
+    payloadSha256: string | null;
+    packetHash: string | null;
+    quantizedUint32: number | null;
+    merkleRoot: string | null;
+    valueHex: string | null;
+  };
+}
+
+export declare function verifyBeaconPacket(
+  packet: Record<string, unknown>,
+  publicKeyB64?: string,
+  options?: { previousPacket?: Record<string, unknown> | null },
+): Promise<BeaconVerificationReport>;
+
+export declare function fetchAndVerifyBeacon(options?: {
+  sequence?: number;
+  baseUrl?: string;
+}): Promise<BeaconVerificationReport>;
