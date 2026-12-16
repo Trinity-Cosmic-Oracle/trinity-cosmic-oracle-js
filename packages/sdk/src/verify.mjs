@@ -1,12 +1,9 @@
-/** Independent order verifier. Reads only public chain RPCs and drand's public relays;
- * it never asks Trinity's servers. Three gates:
- *   1. the payment placed an order whose stored terms match its event,
- *   2. the drand quicknet round it is locked to carries a valid BLS signature,
- *   3. the on-chain result equals the result recomputed from that round. */
-import { Interface, concat, getAddress, keccak256, sha256, toUtf8Bytes } from "ethers";
+/** Independent order verifiers for Scheduled v2 and Fast Lane v1. Reads only public chain RPCs
+ * and drand's public relays; never asks Trinity's servers. */
+import { AbiCoder, Interface, concat, getAddress, keccak256, sha256, toUtf8Bytes } from "ethers";
 import { fetchBeacon } from "drand-client";
-import { ORACLE_ADDRESS, SOURCE_TERMS_HASH, chainFor } from "./constants.mjs";
-import { rpcCall } from "./rpc.mjs";
+import { ORACLE_ADDRESS, FAST_LANE_ADDRESS, SOURCE_TERMS_HASH, chainFor } from "./constants.mjs";
+import { rpcCall, fastLaneReadInterface, fastLaneRequestIdFromTx } from "./rpc.mjs";
 
 export const LEGACY_TERMS_HASH = "0x74b78218e6f278b32e373d07afdfeeadf015ed1bcd23a4d4f56b71a49b0f853b";
 export const QUICKNET = Object.freeze({
@@ -29,7 +26,7 @@ export const canonical = value => JSON.stringify(value, (_k, item) =>
 const roundAtOrAfter = t => Math.ceil((t - QUICKNET.genesis_time) / QUICKNET.period) + 1;
 const publishTimeOf = round => QUICKNET.genesis_time + (round - 1) * QUICKNET.period;
 
-/** The public manifest that fixes which drand round an order uses. */
+/** The public manifest that fixes which drand round a Scheduled v2 order uses. */
 export function manifestFor(binding) {
   const hash = binding.requestHash.toLowerCase();
   let target;
@@ -42,10 +39,20 @@ export function manifestFor(binding) {
   return { source: SOURCE, network: QUICKNET.hash, rule: "KECCAK256_DOMAIN_CANONICAL_MANIFEST_RANDOMNESS_V1",
     binding, round, publishTime };
 }
-/** Recompute an order's result from its manifest and the drand randomness (hex, no 0x). */
+/** Recompute a Scheduled v2 order's result from its manifest and the drand randomness (hex, no 0x). */
 export const resultHashFor = (manifest, randomnessHex) =>
   keccak256(concat([toUtf8Bytes("TRINITY_QUICKNET_PUBLIC_RESULT_V1\0"),
     toUtf8Bytes(canonical(manifest)), "0x" + randomnessHex])).toLowerCase();
+
+/** Recompute a Fast Lane v1 randomWord from its chainId, contract, requestId, consumer, round, and drand randomness. */
+export function fastLaneRandomWordFor({ chainId, contract = FAST_LANE_ADDRESS, requestId, consumer, round, randomnessHex }) {
+  const cleanSeed = randomnessHex.startsWith("0x") ? randomnessHex : "0x" + randomnessHex;
+  const encoded = AbiCoder.defaultAbiCoder().encode(
+    ["uint256", "address", "uint256", "address", "uint64", "bytes32"],
+    [BigInt(chainId), getAddress(contract), BigInt(requestId), getAddress(consumer), BigInt(round), cleanSeed],
+  );
+  return keccak256(encoded).toLowerCase();
+}
 
 /** Check a drand quicknet pulse against the pinned League of Entropy public key. Throws on failure. */
 export async function verifyPulse(pulse, round) {
@@ -69,9 +76,8 @@ export async function fetchPulse(round, relays = DRAND_RELAYS) {
 }
 
 /**
- * Verify one order from its payment transaction.
+ * Verify one Scheduled v2 order from its payment transaction.
  * Returns { verdict: "PASS" | "WAIT" | "FAIL", gates: [{ gate, status, detail }], requestId?, round?, result? }.
- * WAIT means every reached gate passed but the draw or delivery has not happened yet.
  */
 export async function verifyOrder({ chain = "base", paymentTx, rpc, nowSeconds = Math.floor(Date.now() / 1000) } = {}) {
   const c = chainFor(chain);
@@ -120,4 +126,60 @@ export async function verifyOrder({ chain = "base", paymentTx, rpc, nowSeconds =
   }
   gates.push({ gate: 3, status: "PASS", detail: `result ${expected}` });
   return done("PASS", { requestId, round: manifest.round, result: expected });
+}
+
+/**
+ * Independently verify one Fast Lane v1 draw by numeric requestId or requestTx hash.
+ * Checks on-chain request, BLS signature of the locked drand quicknet round, and recomputed randomWord.
+ */
+export async function verifyFastLaneOrder({ chain = "base", requestId, requestTx, rpc, nowSeconds = Math.floor(Date.now() / 1000) } = {}) {
+  const c = chainFor(chain);
+  const urls = rpc ? [].concat(rpc) : c.rpc;
+  const gates = [];
+  const done = (verdict, extra = {}) => ({ chain: c.key, chainId: c.chainId, contract: FAST_LANE_ADDRESS, verdict, gates, ...extra });
+
+  let id = requestId !== undefined && requestId !== null ? BigInt(requestId) : null;
+  if (id === null) {
+    if (!requestTx) throw new Error("give numeric requestId or 0x requestTx");
+    id = await fastLaneRequestIdFromTx({ chain, requestTx, rpc });
+    if (id === null) {
+      gates.push({ gate: 1, status: "FAIL", detail: "no FastRequestCreated event in this transaction" });
+      return done("FAIL");
+    }
+  }
+  const r = fastLaneReadInterface.decodeFunctionResult("requests", await rpcCall(urls, "eth_call",
+    [{ to: FAST_LANE_ADDRESS, data: fastLaneReadInterface.encodeFunctionData("requests", [id]) }, "latest"]));
+  const status = Number(r.status);
+  if (status === 0) {
+    gates.push({ gate: 1, status: "FAIL", detail: `no Fast Lane request #${id.toString()}` });
+    return done("FAIL", { requestId: id.toString() });
+  }
+  const round = Number(r.targetRound);
+  const publishTime = publishTimeOf(round);
+  const consumer = getAddress(r.consumer);
+  gates.push({ gate: 1, status: "PASS", detail: `Fast Lane request #${id.toString()} is locked to drand quicknet round ${round}` });
+
+  if (nowSeconds < publishTime) {
+    gates.push({ gate: 2, status: "WAIT", detail: "that drand round is not published yet" });
+    return done("WAIT", { requestId: id.toString(), round });
+  }
+  const pulse = await fetchPulse(round);
+  try { await verifyPulse(pulse, round); }
+  catch (e) { gates.push({ gate: 2, status: "FAIL", detail: e.message }); return done("FAIL", { requestId: id.toString(), round }); }
+  gates.push({ gate: 2, status: "PASS", detail: "drand signature checks against the pinned quicknet public key" });
+
+  if (status !== 2) {
+    gates.push({ gate: 3, status: "WAIT", detail: `request status ${status}: not fulfilled` });
+    return done("WAIT", { requestId: id.toString(), round });
+  }
+  const expected = fastLaneRandomWordFor({
+    chainId: c.chainId, contract: FAST_LANE_ADDRESS, requestId: id, consumer, round, randomnessHex: pulse.randomness,
+  });
+  const onChainWord = r.randomWord.toLowerCase();
+  if (expected !== onChainWord) {
+    gates.push({ gate: 3, status: "FAIL", detail: `on-chain ${onChainWord}, expected ${expected}` });
+    return done("FAIL", { requestId: id.toString(), round });
+  }
+  gates.push({ gate: 3, status: "PASS", detail: `randomWord ${expected}` });
+  return done("PASS", { requestId: id.toString(), round, randomWord: expected });
 }

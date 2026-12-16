@@ -1,7 +1,7 @@
 {
   "name": "@trinity-cosmic-oracle/sdk",
-  "description": "Verifiable randomness on Base and Arbitrum One for $2.50 flat: Solidity interface + examples, ethers v6 / viem client, and an npx verifier that re-checks any order against drand.",
-  "version": "1.0.0",
+  "description": "Verifiable randomness on Base and Arbitrum One: $2.50 Scheduled draws, Seed Anchor, and 50-draw $2.50 Fast Lane ($0.05/draw, ~4.5 s EIP-2537 BLS12-381 callbacks). Solidity interfaces, ethers v6 / viem ABIs, and CLI verifier.",
+  "version": "1.1.0",
   "license": "MIT",
   "author": "Trinity Cosmic Oracle <oracle@trinityoracle.dev>",
   "repository": {

@@ -1,10 +1,14 @@
 # @trinity-cosmic-oracle/sdk
 
-Verifiable on-chain randomness for **Base** and **Arbitrum One** — **$2.50 flat per draw** in USDC or ETH. No LINK, no subscription, no callback.
-Contract (same address on both chains): **`0xf6D7335C95239DD697518e575cb0caFD5560099c`** · [trinityoracle.dev](https://trinityoracle.dev)
+Verifiable on-chain randomness for **Base** and **Arbitrum One** in three **$2.50** tiers:
+- **Scheduled v2 (`0xf6D7335C95239DD697518e575cb0caFD5560099c`)** — $2.50 flat pull draw (2–3 min + 5-min finality window, 17-min refund) and Seed Anchor.
+- **Fast Lane v1 (`0x71F0Ab18dc561a1c468fAaF4E27F712E7305A9D3`)** — 50-draw $2.50 packs ($0.05/draw), ~4.5 s median delivery via on-chain EIP-2537 BLS12-381, push callback (`<= 150,000` gas), 3-min automatic refund.
+
+No LINK, no subscription. Paid in Circle USDC or TWAP-quoted ETH · [trinityoracle.dev](https://trinityoracle.dev)
 
 ```bash
 npx @trinity-cosmic-oracle/sdk verify base 0x4773c6a82d297e23122fc530944e7a36b5bd764d929226d2863cc5212d44fd59
+npx @trinity-cosmic-oracle/sdk verify-fast base 1
 ```
 
 Every draw is locked to a future public [drand quicknet](https://drand.love) round, so nobody — including the oracle operator — can know or choose the result in advance. The command above re-checks a real delivered order using only public chain RPCs and drand relays.
@@ -41,9 +45,12 @@ Foundry: add `@trinity-cosmic-oracle/=node_modules/@trinity-cosmic-oracle/` to `
 
 | File | What it does |
 |---|---|
-| `ITrinityOracleV2.sol` | The live contract's interface |
+| `ITrinityOracleV2.sol` | Scheduled v2 live contract interface |
+| `ITrinityFastLaneV1.sol` | Fast Lane v1 live contract interface (`ITrinityFastLaneV1` + `ITrinityFastCallback`) |
 | `ExampleRaffleConsumer.sol` | Minimal scheduled raffle paying from prepaid credit |
-| `TrinityConsumer.sol` | Base contract: request, `drawStatus()`, refunds, `_pickDistinct()` |
+| `ExampleFastLaneConsumer.sol` | Minimal Fast Lane v1 callback dice consumer |
+| `FastDice.sol` | Full Fast Lane v1 callback starter with ETH/USDC packs and 3-min refund |
+| `TrinityConsumer.sol` | Scheduled v2 base contract: request, `drawStatus()`, refunds, `_pickDistinct()` |
 | `ScheduledRaffle.sol` | Raffle / allowlist with N distinct winners |
 | `RandomJury.sol` | DAO jury, grant reviewers, committee rotation |
 | `TournamentSeeding.sol` | Random bracket order |
@@ -66,6 +73,22 @@ if (order.final) console.log("random result:", order.result);
 ```
 
 Also available: `requestWithEth`, `requestWithUsdcPermit` (no separate approve), `requestFromCredit`, `depositEth`, `depositUsdc`, `claimRefund`, `withdrawCredit`, `readOrder`, `quote`.
+
+### Fast Lane v1 (50 draws for $2.50 / $0.05 each)
+
+```js
+import {
+  FAST_LANE_ADDRESS, FAST_LANE_ABI,
+  buyFastLanePackWithEth, requestFast, getFastLaneOrder, verifyFastLaneOrder,
+} from "@trinity-cosmic-oracle/sdk";
+
+await buyFastLanePackWithEth({ signer, packCount: 1 });              // 50 draws for $2.50 in ETH (+2% buffer)
+const { requestId } = await requestFast({ signer, callbackGasLimit: 0 });
+const order = await getFastLaneOrder({ chain: "base", requestId });
+const check = await verifyFastLaneOrder({ chain: "base", requestId });
+```
+
+Also available: `buyFastLanePackWithUsdc`, `buyFastLanePackWithUsdcPermit`, `requestFastWithEth`, `requestFastWithUsdc`, `claimFastRefund`, `withdrawFastRefundCredit`, `quoteFastLane`, `getFastLaneCredits`, `fastLaneRandomWordFor`.
 
 ### viem / wagmi
 

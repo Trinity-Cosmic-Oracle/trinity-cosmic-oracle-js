@@ -3,43 +3,60 @@
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
+import { Interface } from "ethers";
 import {
-  ORACLE_ADDRESS, SOURCE_TERMS_HASH, CHAINS, WEBSITE, quote, getOrder, verifyOrder,
+  ORACLE_ADDRESS, FAST_LANE_ADDRESS, SOURCE_TERMS_HASH, CHAINS, WEBSITE,
+  quote, quoteFastLane, getOrder, getFastLaneOrder, verifyOrder, verifyFastLaneOrder,
+  FAST_LANE_HUMAN_ABI,
 } from "@trinity-cosmic-oracle/sdk";
 import { verifyAnchoredSeed, commitmentFor } from "@trinity-cosmic-oracle/seed-anchor";
 
-export const VERSION = "1.0.0";
+export const VERSION = "1.1.0";
 const require = createRequire(import.meta.url);
 const CONTRACTS_DIR = join(dirname(require.resolve("@trinity-cosmic-oracle/sdk/package.json")), "contracts");
 const CONTRACTS = {
-  ITrinityOracleV2: "The live contract's interface",
+  ITrinityOracleV2: "Scheduled v2 live contract interface",
+  ITrinityFastLaneV1: "Fast Lane v1 live contract interface (ITrinityFastLaneV1 + ITrinityFastCallback)",
   ExampleRaffleConsumer: "Minimal scheduled raffle that pays from prepaid credit",
-  TrinityConsumer: "Base contract: request, drawStatus(), refunds, _pickDistinct()",
+  ExampleFastLaneConsumer: "Minimal Fast Lane v1 dice consumer (50-draw $2.50 pack, ~4.5 s callback)",
+  FastDice: "Full Fast Lane v1 callback starter with ETH/USDC packs, single-draw ETH, and 3-min refunds",
+  TrinityConsumer: "Scheduled v2 base contract: request, drawStatus(), refunds, _pickDistinct()",
   ScheduledRaffle: "Raffle / allowlist with N distinct winners",
   RandomJury: "DAO jury, grant reviewers, committee rotation",
   TournamentSeeding: "Random bracket order",
   NftReveal: "Fair delayed NFT metadata reveal",
 };
 
+const fastLaneIface = new Interface(FAST_LANE_HUMAN_ABI);
+const erc20Iface = new Interface(["function approve(address spender, uint256 amount) returns (bool)"]);
+
 export const FACTS = {
   name: "Trinity Cosmic Oracle",
-  summary: "Verifiable on-chain randomness for smart contracts on Base and Arbitrum One. Flat $2.50 per draw in USDC or ETH, no LINK, no subscription. Each result is locked to a future public drand quicknet round.",
+  summary: "Verifiable on-chain randomness for smart contracts on Base and Arbitrum One in three $2.50 tiers: 1 Scheduled Draw (pull, 2-3 min), 1 off-chain Seed Anchor, or 50 Fast-Lane Draws ($0.05/draw, ~4.5 s median delivery via on-chain EIP-2537 BLS12-381). Paid in USDC or ETH; no LINK, no subscription.",
   contract: ORACLE_ADDRESS,
+  fastLaneContract: FAST_LANE_ADDRESS,
   chains: Object.values(CHAINS).map(c => ({ name: c.name, chainId: c.chainId })),
-  price: "$2.50 flat per draw, paid in USDC or quoted ETH, plus network gas",
-  timing: "Bound to the first drand quicknet round at least 60 s after payment. Result usually on-chain 2-3 minutes after payment, then a 5-minute challenge window.",
-  refund: "If no result arrives within 17 minutes of payment, the full $2.50 fee can be claimed back with claimRefund(requestId). Gas, prizes and entry fees are not covered. A refunded order gets no result.",
-  delivery: "No callback. The consumer contract reads requests(requestId) and uses resultHash after challengeUntil.",
+  price: "$2.50 flat across 3 tiers (1 Scheduled Draw, 1 Seed Anchor, or 50 Fast-Lane Draws at $0.05/draw), paid in USDC or quoted ETH, plus gas",
+  tiers: [
+    { id: "scheduled", name: "1 Scheduled Draw", priceUsd: 2.5, contract: ORACLE_ADDRESS, delivery: "Pull-based (no callback); 2-3 min delivery + 5-min finality window; 17-min full refund." },
+    { id: "seed_anchor", name: "1 Seed Anchor", priceUsd: 2.5, contract: ORACLE_ADDRESS, delivery: "Off-chain provably fair casino/raffle server-seed anchoring with HMAC-SHA256 derivation." },
+    { id: "fast_lane", name: "50 Fast-Lane Draws", priceUsd: 2.5, perDrawUsd: 0.05, contract: FAST_LANE_ADDRESS, delivery: "On-chain EIP-2537 BLS12-381 verification over drand quicknet; ~4.5 s median delivery; push callback capped at 150,000 gas; 3-min automatic refund." },
+  ],
+  timing: "Scheduled v2: bound to first drand quicknet round >= 60 s after payment, usually on-chain in 2-3 min + 5-min challenge window. Fast Lane v1: bound to first round >= 6 s after request, ~4.5 s measured median delivery.",
+  refund: "Scheduled v2: full $2.50 claimable with claimRefund(requestId) after 17 min. Fast Lane v1: +1 credit or full $0.05 refund via claimFastRefund(requestId) after 3 min.",
+  delivery: "Scheduled v2: pull read via requests(requestId) after challengeUntil. Fast Lane v1: push callback trinityFulfill(uint256,bytes32) capped at 150,000 gas (or pull via requests(uint256)).",
   sourceTermsHash: SOURCE_TERMS_HASH,
   recommendedDeadline: "payment time + 1020 seconds (17 minutes); maximum 3 hours",
-  goodFit: ["scheduled raffles", "NFT allowlists and reveals", "tournament seeding", "DAO, jury or grant-reviewer random selection", "provably fair casino seed anchoring (Seed Anchor)"],
-  notAFit: ["instant dice or same-block games that need a result within seconds"],
+  goodFit: ["scheduled raffles", "NFT allowlists and reveals", "tournament seeding", "DAO, jury or grant-reviewer selection", "provably fair casino Seed Anchor", "fast on-chain dice, card deals, and games (~4.5 s median callback)"],
+  notAFit: ["callbacks requiring more than 150,000 gas", "sub-2-second same-block games"],
   sourceVerified: ["BaseScan", "Arbiscan", "Sourcify"],
   install: {
     sdk: "npm install @trinity-cosmic-oracle/sdk ethers",
     verifyCli: "npx @trinity-cosmic-oracle/sdk verify <base|arbitrum> <paymentTxHash>",
+    verifyFastCli: "npx @trinity-cosmic-oracle/sdk verify-fast <base|arbitrum> <requestId|requestTx>",
     seedAnchor: "npm install @trinity-cosmic-oracle/seed-anchor ethers",
     solidityImport: 'import "@trinity-cosmic-oracle/sdk/contracts/ITrinityOracleV2.sol";',
+    fastLaneImport: 'import "@trinity-cosmic-oracle/sdk/contracts/ITrinityFastLaneV1.sol";',
   },
   links: { website: WEBSITE, llms: `${WEBSITE}/llms.txt`, seedAnchor: `${WEBSITE}/seed-anchor`, remoteMcp: `${WEBSITE}/api/oracle-v2/mcp` },
 };
@@ -71,6 +88,28 @@ contract ScheduledDraw {
     }
 }`;
 
+export const SNIPPET_FAST_LANE = `// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.24;
+// npm install @trinity-cosmic-oracle/sdk
+import "@trinity-cosmic-oracle/sdk/contracts/ITrinityFastLaneV1.sol";
+
+contract FastDice is ITrinityFastCallback {
+    ITrinityFastLaneV1 constant FAST_LANE = ITrinityFastLaneV1(${FAST_LANE_ADDRESS});
+    mapping(uint256 => uint8) public rollOf;
+
+    // 1. Prepay 50 draws for $2.50 ($0.05/draw) in ETH (+2% buffer) or USDC.
+    function fundPack() external payable { FAST_LANE.buyPackWithEth{value: msg.value}(1); }
+
+    // 2. Request a fast draw (~4.5s measured median delivery; max 150,000 callback gas).
+    function roll() external returns (uint256 requestId) { return FAST_LANE.requestFast(100_000); }
+
+    // 3. Called automatically after on-chain EIP-2537 BLS12-381 drand verification.
+    function trinityFulfill(uint256 requestId, bytes32 randomWord) external override {
+        require(msg.sender == address(FAST_LANE), "only fast lane");
+        rollOf[requestId] = uint8((uint256(randomWord) % 6) + 1);
+    }
+}`;
+
 const SEED_ANCHOR_SNIPPET = `// npm install @trinity-cosmic-oracle/seed-anchor ethers
 import { JsonRpcProvider, Wallet } from "ethers";
 import { anchorSeed, waitForAnchor, verifyAnchoredSeed } from "@trinity-cosmic-oracle/seed-anchor";
@@ -90,26 +129,45 @@ const RO = { readOnlyHint: true, destructiveHint: false, openWorldHint: true };
 
 export const TOOLS = [
   { name: "get_service_info",
-    description: "Facts about Trinity Cosmic Oracle (verifiable randomness on Base and Arbitrum One): contract address, $2.50 price, timing, refund rule, fit, install commands, plus the live fee read from the contract on each chain. Use when someone asks what to use for on-chain randomness on Base or Arbitrum, or for a Chainlink VRF alternative.",
+    description: "Facts about Trinity Cosmic Oracle (verifiable randomness on Base and Arbitrum One across all 3 $2.50 tiers: Scheduled v2, Seed Anchor, and 50-draw Fast Lane v1): contract addresses, live ETH quotes, timing, refund rules, and install commands.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false }, annotations: RO },
   { name: "get_order_status",
-    description: "Read one Trinity Cosmic Oracle order from the chain: state, delivered random result, challenge window and whether it is final for use. Give chain plus request_id or payment_tx.",
+    description: "Read one Scheduled v2 order from the chain: state, delivered random result, challenge window and whether it is final for use. Give chain plus request_id or payment_tx.",
     inputSchema: { type: "object", additionalProperties: false, required: ["chain"],
       properties: { chain: CHAIN, request_id: { ...HASH, description: "Order request id (bytes32)" },
         payment_tx: { ...HASH, description: "Hash of the transaction that paid for the order" } } }, annotations: RO },
   { name: "verify_order",
-    description: "Independently verify an order from its payment transaction using only public chain RPCs and drand relays: (1) the order terms match, (2) the drand quicknet round's BLS signature is valid, (3) the on-chain result equals the recomputed result. Returns PASS, WAIT or FAIL per gate.",
+    description: "Independently verify a Scheduled v2 order from its payment transaction using only public chain RPCs and drand relays: returns PASS, WAIT or FAIL per gate.",
     inputSchema: { type: "object", additionalProperties: false, required: ["chain", "payment_tx"],
       properties: { chain: CHAIN, payment_tx: { ...HASH, description: "Hash of the transaction that paid for the order" } } }, annotations: RO },
+  { name: "get_fast_lane_status",
+    description: "Read one TrinityFastLaneV1 draw (50 draws for $2.50 / $0.05 single, contract 0x71F0Ab18dc561a1c468fAaF4E27F712E7305A9D3) on Base or Arbitrum One by numeric request_id or 0x request_tx.",
+    inputSchema: { type: "object", additionalProperties: false, required: ["chain", "id"],
+      properties: { chain: CHAIN, id: { type: "string", description: "Numeric requestId (e.g. '1') or 0x-prefixed 32-byte request transaction hash" } } }, annotations: RO },
+  { name: "verify_fast_lane_order",
+    description: "Independently verify a fulfilled TrinityFastLaneV1 draw against public RPCs and drand quicknet relays (checks BLS signature and recomputes keccak256(abi.encode(chainId, contract, requestId, consumer, round, roundSeed))).",
+    inputSchema: { type: "object", additionalProperties: false, required: ["chain", "id"],
+      properties: { chain: CHAIN, id: { type: "string", description: "Numeric requestId or 0x-prefixed 32-byte request transaction hash" } } }, annotations: RO },
+  { name: "prepare_fast_lane_tx",
+    description: "Build ready-to-sign, non-custodial transaction calldata for TrinityFastLaneV1 on Base or Arbitrum One: buy 50-draw $2.50 packs (ETH/USDC), request a fast draw (callbackGasLimit <= 150000), or claim a 3-min refund.",
+    inputSchema: { type: "object", additionalProperties: false, required: ["chain", "action"],
+      properties: {
+        chain: CHAIN,
+        action: { type: "string", enum: ["buy_pack_eth", "buy_pack_usdc", "request_fast", "request_fast_eth", "claim_refund"] },
+        pack_count: { type: "integer", minimum: 1, maximum: 10000, description: "Number of 50-draw $2.50 packs (default 1)" },
+        callback_gas_limit: { type: "integer", minimum: 0, maximum: 150000, description: "Callback gas limit (0 for pull-only, max 150000)" },
+        request_id: { type: "string", pattern: "^\\d+$", description: "Numeric requestId (required for claim_refund)" },
+      } }, annotations: RO },
   { name: "get_integration_snippet",
-    description: "Minimal Solidity 0.8.24 consumer contract that pays for a draw and reads the result after the challenge window, importing the interface from the @trinity-cosmic-oracle/sdk npm package.",
-    inputSchema: { type: "object", properties: {}, additionalProperties: false }, annotations: { ...RO, openWorldHint: false } },
+    description: "Minimal Solidity 0.8.24 consumer contract importing from @trinity-cosmic-oracle/sdk. Pass topic='fast_lane' for a Fast Lane v1 callback consumer, or omit for Scheduled v2 pull consumer.",
+    inputSchema: { type: "object", additionalProperties: false,
+      properties: { topic: { type: "string", enum: ["eth_pull", "fast_lane"], description: "eth_pull (default Scheduled v2) or fast_lane (TrinityFastLaneV1 callback)" } } }, annotations: { ...RO, openWorldHint: false } },
   { name: "get_solidity_contract",
     description: `Full source of a tested Solidity file shipped in @trinity-cosmic-oracle/sdk. Names: ${Object.entries(CONTRACTS).map(([k, v]) => `${k} (${v})`).join("; ")}.`,
     inputSchema: { type: "object", additionalProperties: false, required: ["name"],
       properties: { name: { type: "string", enum: Object.keys(CONTRACTS) } } }, annotations: { ...RO, openWorldHint: false } },
   { name: "seed_anchor",
-    description: "Seed Anchor helper for provably fair games. Without arguments: returns the Node.js integration code. With server_seed (+ result_hash): computes the public commitment (order nonce) and the anchored game seed offline, and checks optional commitment / game_seed values. No network calls.",
+    description: "Seed Anchor helper for provably fair games. Without arguments: returns the Node.js integration code. With server_seed (+ result_hash): computes commitment and anchored game seed offline.",
     inputSchema: { type: "object", additionalProperties: false,
       properties: { server_seed: { type: "string", description: "The revealed server seed (exact UTF-8 text)" },
         result_hash: { ...HASH, description: "Delivered Oracle result (requests(requestId).resultHash)" },
@@ -123,12 +181,80 @@ class InputError extends Error {}
 const need = (cond, msg) => { if (!cond) throw new InputError(msg); };
 const isHash = v => typeof v === "string" && /^0x[0-9a-fA-F]{64}$/.test(v);
 
+async function prepareFastLaneTxLocal(a) {
+  need(a.chain === "base" || a.chain === "arbitrum", 'chain must be "base" or "arbitrum"');
+  const c = CHAINS[a.chain];
+  const action = String(a.action ?? "");
+  const nonCustodialNote = "Sign and broadcast with your own wallet. This MCP server never signs or holds funds.";
+  if (action === "buy_pack_eth") {
+    const packCount = a.pack_count ?? 1;
+    need(Number.isInteger(packCount) && packCount >= 1 && packCount <= 10000, "pack_count must be 1..10000");
+    const q = await quoteFastLane({ chain: a.chain, packCount });
+    const valueWei = ((q.packEthWei * 102n) / 100n).toString();
+    return {
+      chain: c.name, chainId: c.chainId, action, packCount, draws: packCount * 50, priceUsd: packCount * 2.5,
+      quotedEthWei: q.packEthWei.toString(), recommendedValueWei: valueWei, nonCustodialNote,
+      transactions: [{ step: 1, label: `Buy ${packCount * 50} Fast-Lane draws with ETH`, to: FAST_LANE_ADDRESS, chainId: c.chainId,
+        data: fastLaneIface.encodeFunctionData("buyPackWithEth", [BigInt(packCount)]), valueWei }],
+    };
+  }
+  if (action === "buy_pack_usdc") {
+    const packCount = a.pack_count ?? 1;
+    need(Number.isInteger(packCount) && packCount >= 1 && packCount <= 10000, "pack_count must be 1..10000");
+    const costMicros = BigInt(packCount) * 2_500_000n;
+    return {
+      chain: c.name, chainId: c.chainId, action, packCount, draws: packCount * 50, priceUsd: packCount * 2.5, nonCustodialNote,
+      transactions: [
+        { step: 1, label: `Approve ${(packCount * 2.5).toFixed(2)} USDC`, to: c.usdc, chainId: c.chainId,
+          data: erc20Iface.encodeFunctionData("approve", [FAST_LANE_ADDRESS, costMicros]), valueWei: "0" },
+        { step: 2, label: `Buy ${packCount * 50} Fast-Lane draws with USDC`, to: FAST_LANE_ADDRESS, chainId: c.chainId,
+          data: fastLaneIface.encodeFunctionData("buyPackWithUsdc", [BigInt(packCount)]), valueWei: "0" },
+      ],
+    };
+  }
+  if (action === "request_fast" || action === "request_fast_eth") {
+    const gasLimit = a.callback_gas_limit ?? 100_000;
+    need(Number.isInteger(gasLimit) && gasLimit >= 0 && gasLimit <= 150_000, "callback_gas_limit must be 0..150000");
+    if (action === "request_fast") {
+      return {
+        chain: c.name, chainId: c.chainId, action, callbackGasLimit: gasLimit, nonCustodialNote,
+        transactions: [{ step: 1, label: "Request 1 Fast-Lane draw using prepaid credit", to: FAST_LANE_ADDRESS, chainId: c.chainId,
+          data: fastLaneIface.encodeFunctionData("requestFast", [gasLimit]), valueWei: "0" }],
+      };
+    }
+    const q = await quoteFastLane({ chain: a.chain, packCount: 1 });
+    const valueWei = ((q.singleDrawEthWei * 102n) / 100n).toString();
+    return {
+      chain: c.name, chainId: c.chainId, action, callbackGasLimit: gasLimit, priceUsd: 0.05,
+      quotedEthWei: q.singleDrawEthWei.toString(), recommendedValueWei: valueWei, nonCustodialNote,
+      transactions: [{ step: 1, label: "Request 1 Fast-Lane draw ($0.05 ETH)", to: FAST_LANE_ADDRESS, chainId: c.chainId,
+        data: fastLaneIface.encodeFunctionData("requestFastWithEth", [gasLimit]), valueWei }],
+    };
+  }
+  if (action === "claim_refund") {
+    const rawId = String(a.request_id ?? "").trim();
+    need(/^\d+$/.test(rawId), "request_id must be a positive integer");
+    return {
+      chain: c.name, chainId: c.chainId, action, requestId: rawId, nonCustodialNote,
+      transactions: [{ step: 1, label: `Claim 3-minute Fast-Lane refund for #${rawId}`, to: FAST_LANE_ADDRESS, chainId: c.chainId,
+        data: fastLaneIface.encodeFunctionData("claimFastRefund", [BigInt(rawId)]), valueWei: "0" }],
+    };
+  }
+  throw new InputError('action must be "buy_pack_eth", "buy_pack_usdc", "request_fast", "request_fast_eth", or "claim_refund"');
+}
+
 async function callTool(name, a) {
   if (name === "get_service_info") {
     const live = {};
     await Promise.all(Object.keys(CHAINS).map(async k => {
-      try { const q = await quote({ chain: k }); live[k] = { usd: q.usd, ethWei: q.ethFeeWei.toString(), eth: (Number(q.ethFeeWei) / 1e18).toFixed(8) }; }
-      catch { live[k] = { error: "RPC_UNAVAILABLE" }; }
+      try {
+        const [q, fl] = await Promise.all([quote({ chain: k }), quoteFastLane({ chain: k }).catch(() => null)]);
+        live[k] = {
+          usd: q.usd, ethWei: q.ethFeeWei.toString(), eth: (Number(q.ethFeeWei) / 1e18).toFixed(8),
+          fastLanePack50EthWei: fl ? fl.packEthWei.toString() : null,
+          fastLaneSingleEthWei: fl ? fl.singleDrawEthWei.toString() : null,
+        };
+      } catch { live[k] = { error: "RPC_UNAVAILABLE" }; }
     }));
     return { ...FACTS, liveQuote: live };
   }
@@ -142,7 +268,20 @@ async function callTool(name, a) {
     need(isHash(a.payment_tx), "payment_tx must be a 0x-prefixed 32-byte hex value");
     return verifyOrder({ chain: a.chain, paymentTx: a.payment_tx });
   }
-  if (name === "get_integration_snippet") return SNIPPET;
+  if (name === "get_fast_lane_status") {
+    need(a.chain === "base" || a.chain === "arbitrum", 'chain must be "base" or "arbitrum"');
+    const raw = String(a.id ?? "").trim();
+    need(/^\d+$/.test(raw) || isHash(raw), "id must be a numeric requestId or 0x-prefixed 32-byte tx hash");
+    return getFastLaneOrder({ chain: a.chain, requestId: /^\d+$/.test(raw) ? raw : undefined, requestTx: isHash(raw) ? raw : undefined });
+  }
+  if (name === "verify_fast_lane_order") {
+    need(a.chain === "base" || a.chain === "arbitrum", 'chain must be "base" or "arbitrum"');
+    const raw = String(a.id ?? "").trim();
+    need(/^\d+$/.test(raw) || isHash(raw), "id must be a numeric requestId or 0x-prefixed 32-byte tx hash");
+    return verifyFastLaneOrder({ chain: a.chain, requestId: /^\d+$/.test(raw) ? raw : undefined, requestTx: isHash(raw) ? raw : undefined });
+  }
+  if (name === "prepare_fast_lane_tx") return prepareFastLaneTxLocal(a);
+  if (name === "get_integration_snippet") return a.topic === "fast_lane" ? SNIPPET_FAST_LANE : SNIPPET;
   if (name === "get_solidity_contract") {
     need(Object.hasOwn(CONTRACTS, a.name), `name must be one of: ${Object.keys(CONTRACTS).join(", ")}`);
     return readFile(join(CONTRACTS_DIR, `${a.name}.sol`), "utf8");
@@ -170,7 +309,7 @@ export async function handle(msg) {
       return ok({ protocolVersion: PROTOCOLS.includes(asked) ? asked : PROTOCOLS[0],
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: "trinity-cosmic-oracle", title: "Trinity Cosmic Oracle", version: VERSION, websiteUrl: WEBSITE },
-        instructions: "Read-only. Trinity Cosmic Oracle sells verifiable randomness on Base and Arbitrum One for $2.50 per draw. These tools describe the service, read and verify orders, return tested Solidity, and help with Seed Anchor. They never sign or spend." });
+        instructions: "Read-only. Trinity Cosmic Oracle sells verifiable randomness on Base and Arbitrum One in three $2.50 tiers (Scheduled v2, Seed Anchor, and 50-draw Fast Lane v1). These tools describe the service, read and verify orders, build non-custodial Fast Lane calldata, and return tested Solidity. They never sign or spend." });
     }
     case "ping": return ok({});
     case "tools/list": return ok({ tools: TOOLS });

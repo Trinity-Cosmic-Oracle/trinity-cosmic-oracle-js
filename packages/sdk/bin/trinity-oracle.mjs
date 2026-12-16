@@ -1,13 +1,18 @@
 #!/usr/bin/env node
 // Trinity Cosmic Oracle command line. Reads public chain RPCs and drand relays only.
 import { fileURLToPath } from "node:url";
-import { verifyOrder, quote, getOrder, CHAINS, ORACLE_ADDRESS, SOURCE_TERMS_HASH, WEBSITE } from "../src/index.mjs";
+import {
+  verifyOrder, verifyFastLaneOrder, quote, quoteFastLane, getOrder, getFastLaneOrder,
+  CHAINS, ORACLE_ADDRESS, FAST_LANE_ADDRESS, SOURCE_TERMS_HASH, WEBSITE,
+} from "../src/index.mjs";
 
-const HELP = `Trinity Cosmic Oracle — verifiable randomness on Base and Arbitrum One, $2.50 flat.
+const HELP = `Trinity Cosmic Oracle — verifiable randomness on Base and Arbitrum One ($2.50 Scheduled / $2.50 for 50 Fast-Lane draws).
 
 Usage:
   npx @trinity-cosmic-oracle/sdk verify <base|arbitrum> <paymentTxHash> [--rpc URL] [--json]
+  npx @trinity-cosmic-oracle/sdk verify-fast <base|arbitrum> <requestId|requestTxHash> [--rpc URL] [--json]
   npx @trinity-cosmic-oracle/sdk status <base|arbitrum> <requestId|paymentTxHash> [--rpc URL]
+  npx @trinity-cosmic-oracle/sdk status-fast <base|arbitrum> <requestId|requestTxHash> [--rpc URL]
   npx @trinity-cosmic-oracle/sdk quote [base|arbitrum]
   npx @trinity-cosmic-oracle/sdk info
   npx @trinity-cosmic-oracle/sdk contracts
@@ -28,30 +33,50 @@ async function main(argv) {
     if (!asJson && v.verdict === "WAIT") console.log("Not finished yet; run the same command again in a minute.");
     return v.verdict === "FAIL" ? 1 : 0;
   }
+  if (cmd === "verify-fast") {
+    if (!a || !b) { console.error(HELP); return 2; }
+    const isTx = /^0x[0-9a-fA-F]{64}$/.test(b);
+    const v = await verifyFastLaneOrder({ chain: a, requestId: isTx ? undefined : b, requestTx: isTx ? b : undefined, rpc });
+    if (asJson) { console.log(json(v)); }
+    else for (const g of v.gates) console.log(`GATE ${g.gate}  ${g.status.padEnd(4)}  ${g.detail}`);
+    if (!asJson && v.verdict === "WAIT") console.log("Not fulfilled yet; run the same command again in a few seconds.");
+    return v.verdict === "FAIL" ? 1 : 0;
+  }
   if (cmd === "status") {
     if (!a || !b) { console.error(HELP); return 2; }
     let o = await getOrder({ chain: a, requestId: b, rpc });
     if (!o.found) o = await getOrder({ chain: a, paymentTx: b, rpc });
     console.log(json(o)); return 0;
   }
+  if (cmd === "status-fast") {
+    if (!a || !b) { console.error(HELP); return 2; }
+    const isTx = /^0x[0-9a-fA-F]{64}$/.test(b);
+    const o = await getFastLaneOrder({ chain: a, requestId: isTx ? undefined : b, requestTx: isTx ? b : undefined, rpc });
+    console.log(json(o)); return 0;
+  }
   if (cmd === "quote") {
     const chains = a ? [a] : Object.keys(CHAINS);
     for (const c of chains) {
-      const q = await quote({ chain: c, rpc });
-      console.log(`${CHAINS[q.chain].name.padEnd(13)} $${q.usd.toFixed(2)} USDC  or  ${(Number(q.ethFeeWei) / 1e18).toFixed(8)} ETH`);
+      const [q, fl] = await Promise.all([quote({ chain: c, rpc }), quoteFastLane({ chain: c, rpc }).catch(() => null)]);
+      console.log(`${CHAINS[q.chain].name.padEnd(13)} Scheduled v2: $${q.usd.toFixed(2)} USDC or ${(Number(q.ethFeeWei) / 1e18).toFixed(8)} ETH`);
+      if (fl) console.log(`${"".padEnd(13)} Fast Lane v1: $2.50/50 draws (${(Number(fl.packEthWei) / 1e18).toFixed(8)} ETH) | $0.05/draw (${(Number(fl.singleDrawEthWei) / 1e18).toFixed(8)} ETH)`);
     }
     return 0;
   }
   if (cmd === "info") {
-    console.log(json({ name: "Trinity Cosmic Oracle", contract: ORACLE_ADDRESS, chains: Object.values(CHAINS).map(c => ({ name: c.name, chainId: c.chainId })),
-      price: "$2.50 flat per draw in USDC or ETH, plus network gas", sourceTermsHash: SOURCE_TERMS_HASH,
-      timing: "result usually on-chain 2-3 minutes after payment, then a 5-minute challenge window",
-      refund: "full $2.50 claimable with claimRefund(requestId) if nothing is delivered within 17 minutes",
-      website: WEBSITE })); return 0;
+    console.log(json({
+      name: "Trinity Cosmic Oracle",
+      contract: ORACLE_ADDRESS,
+      fastLaneContract: FAST_LANE_ADDRESS,
+      chains: Object.values(CHAINS).map(c => ({ name: c.name, chainId: c.chainId })),
+      price: "$2.50 flat across 3 tiers: 1 Scheduled Draw, 1 Seed Anchor, or 50 Fast-Lane Draws ($0.05/draw)",
+      sourceTermsHash: SOURCE_TERMS_HASH,
+      website: WEBSITE,
+    })); return 0;
   }
   if (cmd === "contracts") {
     const dir = fileURLToPath(new URL("../contracts/", import.meta.url));
-    console.log(`Solidity files in ${dir}\nimport "@trinity-cosmic-oracle/sdk/contracts/ITrinityOracleV2.sol";\nimport "@trinity-cosmic-oracle/sdk/contracts/TrinityConsumer.sol";`);
+    console.log(`Solidity files in ${dir}\nimport "@trinity-cosmic-oracle/sdk/contracts/ITrinityOracleV2.sol";\nimport "@trinity-cosmic-oracle/sdk/contracts/TrinityConsumer.sol";\nimport "@trinity-cosmic-oracle/sdk/contracts/ITrinityFastLaneV1.sol";\nimport "@trinity-cosmic-oracle/sdk/contracts/FastDice.sol";`);
     return 0;
   }
   console.log(HELP); return cmd ? 2 : 0;

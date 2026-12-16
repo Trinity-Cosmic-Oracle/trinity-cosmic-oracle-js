@@ -1,7 +1,7 @@
 {
   "name": "@trinity-cosmic-oracle/mcp-server",
-  "description": "Read-only MCP server for Trinity Cosmic Oracle: live $2.50 price, order status, independent drand verification, tested Solidity and Seed Anchor help for Base and Arbitrum. Run with npx.",
-  "version": "1.0.0",
+  "description": "Read-only MCP server for Trinity Cosmic Oracle: live $2.50 Scheduled & 50-draw Fast Lane quotes, order status, independent drand verification, Fast Lane tx builders, and tested Solidity for Base and Arbitrum. Run with npx.",
+  "version": "1.1.0",
   "license": "MIT",
   "author": "Trinity Cosmic Oracle <oracle@trinityoracle.dev>",
   "repository": {
@@ -43,8 +43,9 @@
     "LICENSE"
   ],
   "dependencies": {
-    "@trinity-cosmic-oracle/sdk": "^1.0.0",
-    "@trinity-cosmic-oracle/seed-anchor": "^1.0.0"
+    "@trinity-cosmic-oracle/sdk": "^1.1.0",
+    "@trinity-cosmic-oracle/seed-anchor": "^1.0.0",
+    "ethers": "^6.13.0"
   },
   "keywords": [
     "mcp",
