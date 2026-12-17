@@ -6,6 +6,32 @@ import { ORACLE_ADDRESS, FAST_LANE_ADDRESS, SOURCE_TERMS_HASH, chainFor } from "
 import { rpcCall, fastLaneReadInterface, fastLaneRequestIdFromTx } from "./rpc.mjs";
 
 export const LEGACY_TERMS_HASH = "0x74b78218e6f278b32e373d07afdfeeadf015ed1bcd23a4d4f56b71a49b0f853b";
+export const ORACLE_V2_DOMAIN = keccak256(toUtf8Bytes("TRINITY_ORACLE_V2")).toLowerCase();
+export const COSMIC_SALT_DOMAIN = "TRINITY_COSMIC_SALT_V1";
+export const COSMIC_SALT_BOUNDARY = "League of Entropy drand quicknet supplies 100% of unpredictability and unbiasability; pre-committed 7-satellite NOAA Cosmic Beacon telemetry supplies verifiable physical-world provenance without smart-contract redeployment.";
+
+function normalizeBytes32(value, label) {
+  const cleaned = String(value ?? "").trim().toLowerCase();
+  const prefixed = cleaned.startsWith("0x") ? cleaned : `0x${cleaned}`;
+  if (!/^0x[0-9a-f]{64}$/.test(prefixed)) throw new Error(`INVALID_${label}`);
+  return prefixed;
+}
+
+/** Pre-Committed Cosmic Salting nonce: keccak256(abi.encode("TRINITY_COSMIC_SALT_V1", beaconPacketHash, userSalt)). */
+export function cosmicSaltNonce(beaconPacketHash, userSalt) {
+  return keccak256(AbiCoder.defaultAbiCoder().encode(
+    ["string", "bytes32", "bytes32"],
+    [COSMIC_SALT_DOMAIN, normalizeBytes32(beaconPacketHash, "BEACON_PACKET_HASH"), normalizeBytes32(userSalt, "USER_SALT")],
+  )).toLowerCase();
+}
+
+/** Recompute the on-chain Scheduled v2 paymentId from chainId, service, payer, nonce, and requestHash. */
+export function paymentIdFor({ chainId, service = ORACLE_ADDRESS, payer, nonce, requestHash = SOURCE_TERMS_HASH }) {
+  return keccak256(AbiCoder.defaultAbiCoder().encode(
+    ["bytes32", "uint256", "address", "address", "bytes32", "bytes32"],
+    [ORACLE_V2_DOMAIN, BigInt(chainId), getAddress(service), getAddress(payer), normalizeBytes32(nonce, "NONCE"), normalizeBytes32(requestHash, "REQUEST_HASH")],
+  )).toLowerCase();
+}
 export const QUICKNET = Object.freeze({
   hash: "52db9ba70e0cc0f6eaf7803dd07447a1f5477735fd3f661792ba94600c84e971",
   public_key: "83cf0f2896adee7eb8b5f01fcad3912212c437e0073e911fb90022d3e760183c8c4b450b6a0a6c3ac6a5776a2d1064510d1fec758c921cc22b0e17e63aaf4bcb5ed66304de9cf809bd274ca73bab4af5a6e9c76a4bc09e76eae8991ef5ece45a",
@@ -77,11 +103,15 @@ export async function fetchPulse(round, relays = DRAND_RELAYS) {
 
 /**
  * Verify one Scheduled v2 order from its payment transaction.
- * Returns { verdict: "PASS" | "WAIT" | "FAIL", gates: [{ gate, status, detail }], requestId?, round?, result? }.
+ * Optionally pass { beaconPacketHash, userSalt } to verify Pre-Committed Cosmic Salting against paymentId.
+ * Returns { verdict: "PASS" | "WAIT" | "FAIL", gates: [{ gate, status, detail }], requestId?, round?, result?, cosmicSalt? }.
  */
-export async function verifyOrder({ chain = "base", paymentTx, rpc, nowSeconds = Math.floor(Date.now() / 1000) } = {}) {
+export async function verifyOrder({ chain = "base", paymentTx, rpc, nowSeconds = Math.floor(Date.now() / 1000), beaconPacketHash, userSalt } = {}) {
   const c = chainFor(chain);
   if (!/^0x[0-9a-fA-F]{64}$/.test(paymentTx ?? "")) throw new Error("paymentTx must be a 0x-prefixed 32-byte hash");
+  const hasBeacon = beaconPacketHash !== undefined && beaconPacketHash !== null && String(beaconPacketHash).trim() !== "";
+  const hasSalt = userSalt !== undefined && userSalt !== null && String(userSalt).trim() !== "";
+  if (hasBeacon !== hasSalt) throw new Error("Both beaconPacketHash and userSalt are required for Cosmic-Salt verification");
   const urls = rpc ? [].concat(rpc) : c.rpc;
   const gates = [];
   const done = (verdict, extra = {}) => ({ chain: c.key, chainId: c.chainId, paymentTx: paymentTx.toLowerCase(), verdict, gates, ...extra });
@@ -100,32 +130,62 @@ export async function verifyOrder({ chain = "base", paymentTx, rpc, nowSeconds =
     || s.deadline !== Number(ev.args.deliveryDeadline) || s.amount !== ev.args.amount.toString()) {
     gates.push({ gate: 1, status: "FAIL", detail: "ORDER_TERMS_MISMATCH" }); return done("FAIL", { requestId });
   }
+  let cosmicSalt;
+  if (hasBeacon && hasSalt) {
+    const normBeacon = normalizeBytes32(beaconPacketHash, "BEACON_PACKET_HASH");
+    const normSalt = normalizeBytes32(userSalt, "USER_SALT");
+    const expectedNonce = cosmicSaltNonce(normBeacon, normSalt);
+    const expectedPaymentId = paymentIdFor({
+      chainId: c.chainId, service: ORACLE_ADDRESS, payer: s.payer, nonce: expectedNonce, requestHash: s.requestHash,
+    });
+    const matched = expectedPaymentId === s.paymentId;
+    cosmicSalt = {
+      domain: COSMIC_SALT_DOMAIN,
+      matched,
+      beaconPacketHash: normBeacon,
+      userSalt: normSalt,
+      expectedNonce,
+      expectedPaymentId,
+      onChainPaymentId: s.paymentId,
+      boundary: COSMIC_SALT_BOUNDARY,
+    };
+    if (!matched) {
+      gates.push({ gate: 1, status: "FAIL", detail: `COSMIC_SALT_MISMATCH: expected paymentId ${expectedPaymentId}, on-chain ${s.paymentId}` });
+      return done("FAIL", { requestId, cosmicSalt });
+    }
+  }
   let manifest;
   try {
     manifest = manifestFor({ chainId: c.chainId, service: ORACLE_ADDRESS.toLowerCase(), payer: s.payer, requestId,
       paymentId: s.paymentId, paymentTransactionHash: paymentTx.toLowerCase(), requestHash: s.requestHash,
       paidAt: s.paidAt, observationNotBefore: s.paidAt, observationDeadline: s.deadline, serviceFeeWei: s.amount });
-  } catch (e) { gates.push({ gate: 1, status: "FAIL", detail: e.message }); return done("FAIL", { requestId }); }
-  gates.push({ gate: 1, status: "PASS", detail: `order ${requestId} is locked to drand quicknet round ${manifest.round}` });
+  } catch (e) { gates.push({ gate: 1, status: "FAIL", detail: e.message }); return done("FAIL", { requestId, ...(cosmicSalt ? { cosmicSalt } : {}) }); }
+  gates.push({
+    gate: 1,
+    status: "PASS",
+    detail: cosmicSalt
+      ? `order ${requestId} is locked to drand quicknet round ${manifest.round} (Cosmic Salt pre-commitment verified)`
+      : `order ${requestId} is locked to drand quicknet round ${manifest.round}`,
+  });
   if (nowSeconds < manifest.publishTime) {
     gates.push({ gate: 2, status: "WAIT", detail: "that drand round is not published yet" });
-    return done("WAIT", { requestId, round: manifest.round });
+    return done("WAIT", { requestId, round: manifest.round, ...(cosmicSalt ? { cosmicSalt } : {}) });
   }
   const pulse = await fetchPulse(manifest.round);
   try { await verifyPulse(pulse, manifest.round); }
-  catch (e) { gates.push({ gate: 2, status: "FAIL", detail: e.message }); return done("FAIL", { requestId, round: manifest.round }); }
+  catch (e) { gates.push({ gate: 2, status: "FAIL", detail: e.message }); return done("FAIL", { requestId, round: manifest.round, ...(cosmicSalt ? { cosmicSalt } : {}) }); }
   gates.push({ gate: 2, status: "PASS", detail: "drand signature checks against the pinned quicknet public key" });
   if (s.state !== 2 && s.state !== 4) {
     gates.push({ gate: 3, status: "WAIT", detail: `order state ${s.state}: not delivered` });
-    return done("WAIT", { requestId, round: manifest.round });
+    return done("WAIT", { requestId, round: manifest.round, ...(cosmicSalt ? { cosmicSalt } : {}) });
   }
   const expected = resultHashFor(manifest, pulse.randomness);
   if (expected !== s.resultHash || s.observedAt !== manifest.publishTime) {
     gates.push({ gate: 3, status: "FAIL", detail: `on-chain ${s.resultHash}, expected ${expected}` });
-    return done("FAIL", { requestId, round: manifest.round });
+    return done("FAIL", { requestId, round: manifest.round, ...(cosmicSalt ? { cosmicSalt } : {}) });
   }
   gates.push({ gate: 3, status: "PASS", detail: `result ${expected}` });
-  return done("PASS", { requestId, round: manifest.round, result: expected });
+  return done("PASS", { requestId, round: manifest.round, result: expected, ...(cosmicSalt ? { cosmicSalt } : {}) });
 }
 
 /**

@@ -99,20 +99,44 @@ const fee = await publicClient.readContract({ address: ORACLE_ADDRESS, abi: ORAC
 
 `ORACLE_ABI` is a typed `as const` JSON ABI, so viem infers argument and return types.
 
+## Pre-Committed Cosmic Salting (Scheduled v2, zero contract redeploy)
+
+Fold a live 7-satellite NOAA Cosmic Beacon `packet_hash` and a 32-byte `userSalt` into your Scheduled v2 order `nonce` at payment time (at least 60 s before the future drand quicknet round exists):
+
+```js
+import { randomBytes } from "node:crypto";
+import { cosmicSaltNonce, requestWithUsdc, verifyOrder } from "@trinity-cosmic-oracle/sdk";
+
+const pkt = await (await fetch("https://trinityoracle.dev/api/beacon/current")).json();
+const beaconPacketHash = "0x" + pkt.packet_hash.replace(/^0x/, "");
+const userSalt = "0x" + randomBytes(32).toString("hex");
+const nonce = cosmicSaltNonce(beaconPacketHash, userSalt);
+
+const { requestId, paymentTx } = await requestWithUsdc({ signer, nonce });
+const check = await verifyOrder({ chain: "base", paymentTx, beaconPacketHash, userSalt });
+```
+
+**Honest cryptographic boundary:** League of Entropy `drand` quicknet supplies 100% of unpredictability and unbiasability; pre-committed NOAA telemetry supplies verifiable physical-world provenance. Standard non-salted Scheduled v2 orders, Fast Lane v1, and frozen Seed Anchor proofs remain 100% unchanged.
+
 ## Verify any order yourself
 
 ```js
 import { verifyOrder } from "@trinity-cosmic-oracle/sdk";
 const v = await verifyOrder({ chain: "arbitrum", paymentTx: "0x..." });
+// Optional Cosmic-Salt check:
+// const v = await verifyOrder({ chain: "base", paymentTx: "0x...", beaconPacketHash, userSalt });
 // v.verdict: "PASS" | "WAIT" | "FAIL", with three gates:
-// 1. the order's stored terms match its payment, 2. the drand round's BLS signature is valid,
+// 1. the order's stored terms match its payment (and Cosmic-Salt paymentId if supplied),
+// 2. the drand round's BLS signature is valid,
 // 3. the on-chain result equals the result recomputed from that round.
 ```
 
 ## CLI
 
 ```bash
-npx @trinity-cosmic-oracle/sdk verify <base|arbitrum> <paymentTxHash> [--rpc URL] [--json]
+npx @trinity-cosmic-oracle/sdk verify <base|arbitrum> <paymentTxHash> [--beacon-hash 0x...] [--user-salt 0x...] [--rpc URL] [--json]
+npx @trinity-cosmic-oracle/sdk verify-fast <base|arbitrum> <requestId|requestTxHash> [--rpc URL] [--json]
+npx @trinity-cosmic-oracle/sdk verify-beacon [sequence] [--json]
 npx @trinity-cosmic-oracle/sdk status <base|arbitrum> <requestId|paymentTxHash>
 npx @trinity-cosmic-oracle/sdk quote
 npx @trinity-cosmic-oracle/sdk info
@@ -122,6 +146,6 @@ npx @trinity-cosmic-oracle/sdk info
 
 - [`@trinity-cosmic-oracle/seed-anchor`](https://www.npmjs.com/package/@trinity-cosmic-oracle/seed-anchor) — provably fair server seeds for casinos and sweepstakes
 - [`@trinity-cosmic-oracle/mcp-server`](https://www.npmjs.com/package/@trinity-cosmic-oracle/mcp-server) — the same facts and checks for AI agents
-- [Foundry starter kit](https://github.com/Trinity-Cosmic-Oracle/trinity-cosmic-oracle) · [llms.txt](https://trinityoracle.dev/llms.txt)
+- [Foundry starter kit](https://github.com/Trinity-Cosmic-Oracle/trinity-cosmic-oracle) · [llms.txt](https://trinityoracle.dev/llms.txt) · [llms-full.txt](https://trinityoracle.dev/llms-full.txt) · [architecture.md](https://trinityoracle.dev/architecture.md)
 
 MIT License

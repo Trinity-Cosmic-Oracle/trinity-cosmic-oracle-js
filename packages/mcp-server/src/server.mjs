@@ -7,11 +7,12 @@ import { Interface } from "ethers";
 import {
   ORACLE_ADDRESS, FAST_LANE_ADDRESS, SOURCE_TERMS_HASH, CHAINS, WEBSITE,
   quote, quoteFastLane, getOrder, getFastLaneOrder, verifyOrder, verifyFastLaneOrder,
+  cosmicSaltNonce, paymentIdFor, COSMIC_SALT_DOMAIN, COSMIC_SALT_BOUNDARY,
   FAST_LANE_HUMAN_ABI,
 } from "@trinity-cosmic-oracle/sdk";
 import { verifyAnchoredSeed, commitmentFor } from "@trinity-cosmic-oracle/seed-anchor";
 
-export const VERSION = "1.2.0";
+export const VERSION = "1.3.0";
 const require = createRequire(import.meta.url);
 const CONTRACTS_DIR = join(dirname(require.resolve("@trinity-cosmic-oracle/sdk/package.json")), "contracts");
 const CONTRACTS = {
@@ -59,7 +60,25 @@ export const FACTS = {
     solidityImport: 'import "@trinity-cosmic-oracle/sdk/contracts/ITrinityOracleV2.sol";',
     fastLaneImport: 'import "@trinity-cosmic-oracle/sdk/contracts/ITrinityFastLaneV1.sol";',
   },
-  links: { website: WEBSITE, beacon: `${WEBSITE}/beacon`, architecture: `${WEBSITE}/architecture`, llms: `${WEBSITE}/llms.txt`, seedAnchor: `${WEBSITE}/seed-anchor`, remoteMcp: `${WEBSITE}/api/oracle-v2/mcp` },
+  cosmicSalting: {
+    domain: COSMIC_SALT_DOMAIN,
+    formula: "nonce = keccak256(abi.encode('TRINITY_COSMIC_SALT_V1', beaconPacketHash, userSalt))",
+    boundary: COSMIC_SALT_BOUNDARY,
+  },
+  links: {
+    website: WEBSITE,
+    beacon: `${WEBSITE}/beacon`,
+    architecture: `${WEBSITE}/architecture`,
+    fastLane: `${WEBSITE}/fast-lane`,
+    llms: `${WEBSITE}/llms.txt`,
+    llmsFull: `${WEBSITE}/llms-full.txt`,
+    indexMd: `${WEBSITE}/index.md`,
+    beaconMd: `${WEBSITE}/beacon.md`,
+    architectureMd: `${WEBSITE}/architecture.md`,
+    fastLaneMd: `${WEBSITE}/fast-lane.md`,
+    seedAnchor: `${WEBSITE}/seed-anchor`,
+    remoteMcp: `${WEBSITE}/api/oracle-v2/mcp`,
+  },
 };
 
 export const SNIPPET = `// SPDX-License-Identifier: MIT
@@ -111,6 +130,24 @@ contract FastDice is ITrinityFastCallback {
     }
 }`;
 
+export const SNIPPET_COSMIC_SALT = `// Pre-Committed Cosmic Salting (Scheduled v2, zero contract redeploy)
+// npm install @trinity-cosmic-oracle/sdk ethers
+import { randomBytes } from "node:crypto";
+import { cosmicSaltNonce, requestWithUsdc, verifyOrder } from "@trinity-cosmic-oracle/sdk";
+
+// 1. Fetch latest verified 7-satellite NOAA Cosmic Beacon packet_hash
+const pkt = await (await fetch("${WEBSITE}/api/beacon/current")).json();
+const beaconPacketHash = "0x" + pkt.packet_hash.replace(/^0x/, "");
+const userSalt = "0x" + randomBytes(32).toString("hex");
+
+// 2. Pre-commit nonce = keccak256(abi.encode("TRINITY_COSMIC_SALT_V1", beaconPacketHash, userSalt))
+const nonce = cosmicSaltNonce(beaconPacketHash, userSalt);
+const { requestId, paymentTx } = await requestWithUsdc({ signer, nonce });
+
+// 3. Independently verify paymentId + locked future drand quicknet round + resultHash
+const check = await verifyOrder({ chain: "base", paymentTx, beaconPacketHash, userSalt });
+// Boundary: drand provides 100% of unpredictability; NOAA telemetry provides verifiable physical provenance.`;
+
 const SEED_ANCHOR_SNIPPET = `// npm install @trinity-cosmic-oracle/seed-anchor ethers
 import { JsonRpcProvider, Wallet } from "ethers";
 import { anchorSeed, waitForAnchor, verifyAnchoredSeed } from "@trinity-cosmic-oracle/seed-anchor";
@@ -138,9 +175,26 @@ export const TOOLS = [
       properties: { chain: CHAIN, request_id: { ...HASH, description: "Order request id (bytes32)" },
         payment_tx: { ...HASH, description: "Hash of the transaction that paid for the order" } } }, annotations: RO },
   { name: "verify_order",
-    description: "Independently verify a Scheduled v2 order from its payment transaction using only public chain RPCs and drand relays: returns PASS, WAIT or FAIL per gate.",
+    description: "Independently verify a Scheduled v2 order from its payment transaction using only public chain RPCs and drand relays: returns PASS, WAIT or FAIL per gate. Optionally pass beacon_packet_hash and user_salt to also verify Pre-Committed Cosmic Salting against paymentId.",
     inputSchema: { type: "object", additionalProperties: false, required: ["chain", "payment_tx"],
-      properties: { chain: CHAIN, payment_tx: { ...HASH, description: "Hash of the transaction that paid for the order" } } }, annotations: RO },
+      properties: {
+        chain: CHAIN,
+        payment_tx: { ...HASH, description: "Hash of the transaction that paid for the order" },
+        beacon_packet_hash: { type: "string", pattern: "^(0x)?[0-9a-fA-F]{64}$", description: "Optional 32-byte NOAA Cosmic Beacon packet_hash committed at payment time" },
+        user_salt: { type: "string", pattern: "^(0x)?[0-9a-fA-F]{64}$", description: "Optional 32-byte user salt combined with beacon_packet_hash" },
+      } }, annotations: RO },
+  { name: "verify_cosmic_draw",
+    description: "Verify a Pre-Committed Cosmic-Salted Scheduled v2 draw. Recomputes nonce = keccak256(abi.encode('TRINITY_COSMIC_SALT_V1', beacon_packet_hash, user_salt)) and verifies paymentId against either a live on-chain payment_tx (plus drand quicknet resultHash) or offline payer + expected_payment_id. Always returns the honest cryptographic boundary statement: drand provides 100% of unpredictability; NOAA telemetry provides pre-committed physical provenance.",
+    inputSchema: { type: "object", additionalProperties: false, required: ["chain", "beacon_packet_hash", "user_salt"],
+      properties: {
+        chain: CHAIN,
+        beacon_packet_hash: { type: "string", pattern: "^(0x)?[0-9a-fA-F]{64}$", description: "32-byte NOAA Cosmic Beacon packet_hash committed at payment time" },
+        user_salt: { type: "string", pattern: "^(0x)?[0-9a-fA-F]{64}$", description: "32-byte user salt combined with beacon_packet_hash" },
+        payment_tx: { ...HASH, description: "Optional on-chain payment transaction hash to verify both paymentId and delivered drand resultHash" },
+        payer: { type: "string", pattern: "^0x[0-9a-fA-F]{40}$", description: "Optional 20-byte payer address for offline paymentId derivation when payment_tx is omitted" },
+        expected_payment_id: { type: "string", pattern: "^(0x)?[0-9a-fA-F]{64}$", description: "Optional 32-byte expected on-chain paymentId to compare against offline (requires payer)" },
+        request_hash: { type: "string", pattern: "^(0x)?[0-9a-fA-F]{64}$", description: "Optional 32-byte requestHash (defaults to standard Scheduled v2 SOURCE_TERMS_HASH)" },
+      } }, annotations: RO },
   { name: "get_fast_lane_status",
     description: "Read one TrinityFastLaneV1 draw (50 draws for $2.50 / $0.05 single, contract 0x71F0Ab18dc561a1c468fAaF4E27F712E7305A9D3) on Base or Arbitrum One by numeric request_id or 0x request_tx.",
     inputSchema: { type: "object", additionalProperties: false, required: ["chain", "id"],
@@ -160,9 +214,9 @@ export const TOOLS = [
         request_id: { type: "string", pattern: "^\\d+$", description: "Numeric requestId (required for claim_refund)" },
       } }, annotations: RO },
   { name: "get_integration_snippet",
-    description: "Minimal Solidity 0.8.24 consumer contract importing from @trinity-cosmic-oracle/sdk. Pass topic='fast_lane' for a Fast Lane v1 callback consumer, or omit for Scheduled v2 pull consumer.",
+    description: "Minimal Solidity 0.8.24 consumer contract or Pre-Committed Cosmic Salting snippet importing from @trinity-cosmic-oracle/sdk. Pass topic='fast_lane' for a Fast Lane v1 callback consumer, topic='cosmic_salt' for Pre-Committed Cosmic Salting, or omit for Scheduled v2 pull consumer.",
     inputSchema: { type: "object", additionalProperties: false,
-      properties: { topic: { type: "string", enum: ["eth_pull", "fast_lane"], description: "eth_pull (default Scheduled v2) or fast_lane (TrinityFastLaneV1 callback)" } } }, annotations: { ...RO, openWorldHint: false } },
+      properties: { topic: { type: "string", enum: ["eth_pull", "fast_lane", "cosmic_salt"], description: "eth_pull (default Scheduled v2), fast_lane (TrinityFastLaneV1 callback), or cosmic_salt (Pre-Committed Cosmic Salting)" } } }, annotations: { ...RO, openWorldHint: false } },
   { name: "get_solidity_contract",
     description: `Full source of a tested Solidity file shipped in @trinity-cosmic-oracle/sdk. Names: ${Object.entries(CONTRACTS).map(([k, v]) => `${k} (${v})`).join("; ")}.`,
     inputSchema: { type: "object", additionalProperties: false, required: ["name"],
@@ -277,7 +331,74 @@ async function callTool(name, a) {
   if (name === "verify_order") {
     need(a.chain === "base" || a.chain === "arbitrum", 'chain must be "base" or "arbitrum"');
     need(isHash(a.payment_tx), "payment_tx must be a 0x-prefixed 32-byte hex value");
-    return verifyOrder({ chain: a.chain, paymentTx: a.payment_tx });
+    const hasBeacon = a.beacon_packet_hash != null && String(a.beacon_packet_hash).trim() !== "";
+    const hasSalt = a.user_salt != null && String(a.user_salt).trim() !== "";
+    need(hasBeacon === hasSalt, "Both beacon_packet_hash and user_salt are required when verifying Cosmic Salt");
+    return verifyOrder({
+      chain: a.chain,
+      paymentTx: a.payment_tx,
+      beaconPacketHash: hasBeacon ? a.beacon_packet_hash : undefined,
+      userSalt: hasSalt ? a.user_salt : undefined,
+    });
+  }
+  if (name === "verify_cosmic_draw") {
+    need(a.chain === "base" || a.chain === "arbitrum", 'chain must be "base" or "arbitrum"');
+    const c = CHAINS[a.chain];
+    let computedNonce;
+    try {
+      computedNonce = cosmicSaltNonce(a.beacon_packet_hash, a.user_salt);
+    } catch (e) {
+      throw new InputError(e.message);
+    }
+    if (a.payment_tx != null) {
+      need(isHash(a.payment_tx), "payment_tx must be a 0x-prefixed 32-byte hex value");
+      const orderCheck = await verifyOrder({
+        chain: a.chain,
+        paymentTx: a.payment_tx,
+        beaconPacketHash: a.beacon_packet_hash,
+        userSalt: a.user_salt,
+      });
+      return {
+        mode: "on_chain",
+        domain: COSMIC_SALT_DOMAIN,
+        computedNonce,
+        boundary: COSMIC_SALT_BOUNDARY,
+        ...orderCheck,
+      };
+    }
+    const baseOut = {
+      mode: "offline",
+      chain: c.key,
+      chainId: c.chainId,
+      contract: ORACLE_ADDRESS,
+      domain: COSMIC_SALT_DOMAIN,
+      computedNonce,
+      boundary: COSMIC_SALT_BOUNDARY,
+    };
+    if (a.payer != null) {
+      need(/^0x[0-9a-fA-F]{40}$/.test(String(a.payer)), "payer must be a 0x-prefixed 20-byte address");
+      const reqHash = a.request_hash ?? SOURCE_TERMS_HASH;
+      let expectedPaymentId;
+      try {
+        expectedPaymentId = paymentIdFor({ chainId: c.chainId, service: ORACLE_ADDRESS, payer: a.payer, nonce: computedNonce, requestHash: reqHash });
+      } catch (e) {
+        throw new InputError(e.message);
+      }
+      baseOut.payer = a.payer;
+      baseOut.requestHash = reqHash.startsWith("0x") ? reqHash.toLowerCase() : `0x${reqHash.toLowerCase()}`;
+      baseOut.computedPaymentId = expectedPaymentId;
+      if (a.expected_payment_id != null) {
+        const cleaned = String(a.expected_payment_id).trim().toLowerCase();
+        const normExpected = cleaned.startsWith("0x") ? cleaned : `0x${cleaned}`;
+        need(/^0x[0-9a-f]{64}$/.test(normExpected), "expected_payment_id must be a 32-byte hex value");
+        baseOut.expectedPaymentId = normExpected;
+        baseOut.paymentIdMatched = expectedPaymentId === normExpected;
+        baseOut.verdict = baseOut.paymentIdMatched ? "PASS" : "FAIL";
+      }
+    } else if (a.expected_payment_id != null) {
+      throw new InputError("payer is required when expected_payment_id is provided");
+    }
+    return baseOut;
   }
   if (name === "get_fast_lane_status") {
     need(a.chain === "base" || a.chain === "arbitrum", 'chain must be "base" or "arbitrum"');
@@ -292,7 +413,11 @@ async function callTool(name, a) {
     return verifyFastLaneOrder({ chain: a.chain, requestId: /^\d+$/.test(raw) ? raw : undefined, requestTx: isHash(raw) ? raw : undefined });
   }
   if (name === "prepare_fast_lane_tx") return prepareFastLaneTxLocal(a);
-  if (name === "get_integration_snippet") return a.topic === "fast_lane" ? SNIPPET_FAST_LANE : SNIPPET;
+  if (name === "get_integration_snippet") {
+    if (a.topic === "fast_lane") return SNIPPET_FAST_LANE;
+    if (a.topic === "cosmic_salt") return SNIPPET_COSMIC_SALT;
+    return SNIPPET;
+  }
   if (name === "get_solidity_contract") {
     need(Object.hasOwn(CONTRACTS, a.name), `name must be one of: ${Object.keys(CONTRACTS).join(", ")}`);
     return readFile(join(CONTRACTS_DIR, `${a.name}.sol`), "utf8");
@@ -387,7 +512,7 @@ export async function handle(msg) {
       return ok({ protocolVersion: PROTOCOLS.includes(asked) ? asked : PROTOCOLS[0],
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: "trinity-cosmic-oracle", title: "Trinity Cosmic Oracle", version: VERSION, websiteUrl: WEBSITE },
-        instructions: "Read-only. Trinity Cosmic Oracle sells verifiable randomness on Base and Arbitrum One in three $2.50 tiers (Scheduled v2, Seed Anchor, and 50-draw Fast Lane v1). These tools describe the service, read and verify orders, build non-custodial Fast Lane calldata, and return tested Solidity. They never sign or spend." });
+        instructions: "Read-only. Trinity Cosmic Oracle sells verifiable randomness on Base and Arbitrum One in three $2.50 tiers (Scheduled v2, Seed Anchor, and 50-draw Fast Lane v1) backed 100% by future League of Entropy drand quicknet rounds. Scheduled v2 optionally supports Pre-Committed Cosmic Salting (verified via verify_cosmic_draw), folding a live 7-satellite NOAA Cosmic Beacon packet_hash into the order nonce at payment time (>=60 s before the future drand round exists) for physical-world provenance while drand retains 100% of unpredictability. Standalone Beacon outputs are public provenance only and never a VRF. These tools never sign or spend." });
     }
     case "ping": return ok({});
     case "tools/list": return ok({ tools: TOOLS });

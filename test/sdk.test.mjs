@@ -7,7 +7,7 @@ import {
   manifestFor, resultHashFor, verifyPulse, chainFor, deadlineFromNow,
   ORACLE_ADDRESS, FAST_LANE_ADDRESS, ORACLE_ABI, FAST_LANE_ABI, SOURCE_TERMS_HASH,
   FAST_LANE_PACK_DRAWS, FAST_LANE_MAX_CALLBACK_GAS, FAST_LANE_REFUND_DELAY_SECONDS,
-  fastLaneRandomWordFor,
+  fastLaneRandomWordFor, cosmicSaltNonce, paymentIdFor, COSMIC_SALT_DOMAIN, ORACLE_V2_DOMAIN,
 } from "@trinity-cosmic-oracle/sdk";
 
 const f = JSON.parse(readFileSync(new URL("./fixture-base-order.json", import.meta.url)));
@@ -55,4 +55,25 @@ test("recomputed Fast Lane v1 randomWord matches Solidity abi.encode formula", (
 });
 test("unknown terms are rejected", () => {
   assert.throws(() => manifestFor({ ...f.binding, requestHash: "0x" + "11".repeat(32) }), /TERMS_NOT_SUPPORTED/);
+});
+test("cosmicSaltNonce and paymentIdFor match Solidity abi.encode formulas", () => {
+  const beaconHash = "0x" + "aa".repeat(32);
+  const userSalt = "0x" + "bb".repeat(32);
+  const nonce = cosmicSaltNonce(beaconHash, userSalt);
+  const expectedNonce = keccak256(AbiCoder.defaultAbiCoder().encode(
+    ["string", "bytes32", "bytes32"],
+    [COSMIC_SALT_DOMAIN, beaconHash, userSalt],
+  )).toLowerCase();
+  assert.equal(nonce, expectedNonce);
+  assert.equal(cosmicSaltNonce("aa".repeat(32), "bb".repeat(32)), expectedNonce);
+  assert.throws(() => cosmicSaltNonce("0x1234", userSalt), /INVALID_BEACON_PACKET_HASH/);
+  assert.throws(() => cosmicSaltNonce(beaconHash, "not-hex"), /INVALID_USER_SALT/);
+
+  const payer = "0x000000000000000000000000000000000000bEEF";
+  const pid = paymentIdFor({ chainId: 8453, payer, nonce });
+  const expectedPid = keccak256(AbiCoder.defaultAbiCoder().encode(
+    ["bytes32", "uint256", "address", "address", "bytes32", "bytes32"],
+    [ORACLE_V2_DOMAIN, 8453n, ORACLE_ADDRESS, payer, nonce, SOURCE_TERMS_HASH],
+  )).toLowerCase();
+  assert.equal(pid, expectedPid);
 });

@@ -1,7 +1,7 @@
 {
   "name": "@trinity-cosmic-oracle/sdk",
-  "description": "Verifiable randomness on Base and Arbitrum One: $2.50 Scheduled draws, Seed Anchor, and 50-draw $2.50 Fast Lane ($0.05/draw, EIP-2537 BLS12-381 callbacks), plus zero-trust Cosmic Beacon CLI verifier.",
-  "version": "1.2.0",
+  "description": "Verifiable randomness on Base and Arbitrum One: $2.50 Scheduled draws (with optional Pre-Committed Cosmic Salting via NOAA Beacon), Seed Anchor, and 50-draw $2.50 Fast Lane ($0.05/draw, EIP-2537 BLS12-381 callbacks), plus zero-trust Cosmic Beacon CLI verifier.",
+  "version": "1.3.0",
   "license": "MIT",
   "author": "Trinity Cosmic Oracle <oracle@trinityoracle.dev>",
   "repository": {
@@ -58,6 +58,11 @@
     "randomness-oracle",
     "oracle",
     "drand",
+    "bls12-381",
+    "eip-2537",
+    "cosmic-salting",
+    "noaa",
+    "beacon",
     "base",
     "arbitrum",
     "solidity",

@@ -6,6 +6,7 @@ export {
 } from "./rpc.mjs";
 export {
   verifyOrder, verifyFastLaneOrder, fastLaneRandomWordFor,
+  cosmicSaltNonce, paymentIdFor, COSMIC_SALT_DOMAIN, COSMIC_SALT_BOUNDARY, ORACLE_V2_DOMAIN,
   manifestFor, resultHashFor, verifyPulse, fetchPulse, canonical, QUICKNET, DRAND_RELAYS, LEGACY_TERMS_HASH,
 } from "./verify.mjs";
 export {

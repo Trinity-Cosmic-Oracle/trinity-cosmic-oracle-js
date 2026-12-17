@@ -32,19 +32,24 @@ Prefer no install? The same service runs remotely at `https://trinityoracle.dev/
 
 | Tool | What it returns |
 |---|---|
-| `get_service_info` | Contracts (Scheduled v2 + Fast Lane v1), chains, all 3 $2.50 tiers, live ETH quotes |
+| `get_service_info` | Contracts (Scheduled v2 + Fast Lane v1), chains, all 3 $2.50 tiers, Cosmic Salting spec, live ETH quotes |
 | `get_order_status` | Scheduled v2 order state, random result, challenge window, and finality |
-| `verify_order` | Independent 3-gate check of a Scheduled v2 order against drand (PASS / WAIT / FAIL) |
+| `verify_order` | Independent 3-gate check of a Scheduled v2 order against drand (optional Cosmic-Salt `paymentId` check) |
+| `verify_cosmic_draw` | Verify Pre-Committed Cosmic-Salted Scheduled v2 draws (on-chain via `payment_tx` or offline via `payer` + `expected_payment_id`) |
 | `get_fast_lane_status` | Fast Lane v1 draw status, locked drand round, `randomWord`, and 3-min refund eligibility |
 | `verify_fast_lane_order` | Independent 3-gate check of a Fast Lane v1 draw against drand quicknet |
 | `prepare_fast_lane_tx` | Non-custodial Fast Lane v1 calldata (`buy_pack_eth`, `buy_pack_usdc`, `request_fast`, `request_fast_eth`, `claim_refund`) |
-| `get_integration_snippet` | Minimal Solidity 0.8.24 consumer (`topic: "eth_pull"` or `"fast_lane"`) |
+| `get_integration_snippet` | Minimal Solidity 0.8.24 consumer (`topic: "eth_pull"`, `"fast_lane"`, or `"cosmic_salt"`) |
 | `get_solidity_contract` | Full tested source: Scheduled v2 & Fast Lane v1 interfaces and starters |
 | `seed_anchor` | Seed Anchor code, or offline commitment / game-seed computation and checks |
+| `get_cosmic_beacon_latest` | Latest 60-second signed 7-satellite NOAA Cosmic Beacon packet with `usage_boundary` |
+| `get_beacon_health` | Live Cosmic Beacon health, Ed25519 audit status, and public GitHub witness continuity |
+
+**Honest cryptographic boundary:** League of Entropy `drand` quicknet supplies 100% of unpredictability and unbiasability; Pre-Committed Cosmic Salting folds a live NOAA Beacon `packet_hash` into the Scheduled v2 `nonce` at payment time for verifiable physical-world provenance. Standalone Beacon outputs are public provenance only and never a VRF.
 
 Good fit: scheduled raffles, NFT allowlists and reveals, tournament seeding, DAO / jury selection, provably fair casino Seed Anchor, and fast on-chain dice/games (~4.5 s median callback).
 Not a fit: callbacks requiring >150,000 gas, or sub-2-second same-block games.
 
-Related: [`@trinity-cosmic-oracle/sdk`](https://www.npmjs.com/package/@trinity-cosmic-oracle/sdk) · [`@trinity-cosmic-oracle/seed-anchor`](https://www.npmjs.com/package/@trinity-cosmic-oracle/seed-anchor)
+Related: [`@trinity-cosmic-oracle/sdk`](https://www.npmjs.com/package/@trinity-cosmic-oracle/sdk) · [`@trinity-cosmic-oracle/seed-anchor`](https://www.npmjs.com/package/@trinity-cosmic-oracle/seed-anchor) · [llms-full.txt](https://trinityoracle.dev/llms-full.txt) · [Glama listing](https://glama.ai/mcp/connectors/dev.trinityoracle/oracle)
 
 MIT License

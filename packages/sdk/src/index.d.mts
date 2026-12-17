@@ -65,16 +65,43 @@ export interface FastLaneOrderView {
 export declare function getFastLaneOrder(options: ReadOptions & { requestId?: string | number | bigint; requestTx?: string; nowSeconds?: number }): Promise<FastLaneOrderView>;
 
 // ---- independent verification (public RPCs + drand relays only)
+export declare const ORACLE_V2_DOMAIN: string;
+export declare const COSMIC_SALT_DOMAIN: "TRINITY_COSMIC_SALT_V1";
+export declare const COSMIC_SALT_BOUNDARY: string;
+export interface CosmicSaltCheck {
+  domain: "TRINITY_COSMIC_SALT_V1";
+  matched: boolean;
+  beaconPacketHash: string;
+  userSalt: string;
+  expectedNonce: string;
+  expectedPaymentId: string;
+  onChainPaymentId: string;
+  boundary: string;
+}
+export declare function cosmicSaltNonce(beaconPacketHash: string, userSalt: string): string;
+export declare function paymentIdFor(args: {
+  chainId: number | bigint;
+  service?: string;
+  payer: string;
+  nonce: string;
+  requestHash?: string;
+}): string;
 export interface Gate { gate: 1 | 2 | 3; status: "PASS" | "WAIT" | "FAIL"; detail: string }
 export interface Verification {
   chain: ChainKey; chainId: number; paymentTx: string;
   verdict: "PASS" | "WAIT" | "FAIL"; gates: Gate[]; requestId?: string; round?: number; result?: string;
+  cosmicSalt?: CosmicSaltCheck;
 }
 export interface FastLaneVerification {
   chain: ChainKey; chainId: number; contract: string;
   verdict: "PASS" | "WAIT" | "FAIL"; gates: Gate[]; requestId?: string; round?: number; randomWord?: string;
 }
-export declare function verifyOrder(options: ReadOptions & { paymentTx: string; nowSeconds?: number }): Promise<Verification>;
+export declare function verifyOrder(options: ReadOptions & {
+  paymentTx: string;
+  nowSeconds?: number;
+  beaconPacketHash?: string;
+  userSalt?: string;
+}): Promise<Verification>;
 export declare function verifyFastLaneOrder(options: ReadOptions & { requestId?: string | number | bigint; requestTx?: string; nowSeconds?: number }): Promise<FastLaneVerification>;
 export declare function fastLaneRandomWordFor(args: {
   chainId: number | bigint; contract?: string; requestId: string | number | bigint;

@@ -9,7 +9,7 @@ import {
 const HELP = `Trinity Cosmic Oracle — verifiable randomness on Base and Arbitrum One ($2.50 Scheduled / $2.50 for 50 Fast-Lane draws).
 
 Usage:
-  npx @trinity-cosmic-oracle/sdk verify <base|arbitrum> <paymentTxHash> [--rpc URL] [--json]
+  npx @trinity-cosmic-oracle/sdk verify <base|arbitrum> <paymentTxHash> [--beacon-hash 0x...] [--user-salt 0x...] [--rpc URL] [--json]
   npx @trinity-cosmic-oracle/sdk verify-fast <base|arbitrum> <requestId|requestTxHash> [--rpc URL] [--json]
   npx @trinity-cosmic-oracle/sdk verify-beacon [sequence] [--base-url URL] [--json]
   npx @trinity-cosmic-oracle/sdk status <base|arbitrum> <requestId|paymentTxHash> [--rpc URL]
@@ -24,8 +24,9 @@ const json = v => JSON.stringify(v, (_k, x) => typeof x === "bigint" ? x.toStrin
 
 async function main(argv) {
   const flag = n => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : undefined; };
-  const rpc = flag("--rpc"), baseUrl = flag("--base-url"), asJson = argv.includes("--json");
-  const [cmd, a, b] = argv.filter((x, i) => !x.startsWith("--") && argv[i - 1] !== "--rpc" && argv[i - 1] !== "--base-url");
+  const rpc = flag("--rpc"), baseUrl = flag("--base-url"), beaconPacketHash = flag("--beacon-hash"), userSalt = flag("--user-salt"), asJson = argv.includes("--json");
+  const valueFlags = new Set(["--rpc", "--base-url", "--beacon-hash", "--user-salt"]);
+  const [cmd, a, b] = argv.filter((x, i) => !x.startsWith("--") && !valueFlags.has(argv[i - 1]));
   if (cmd === "verify-beacon") {
     const seq = a !== undefined ? Number(a) : undefined;
     if (seq !== undefined && (!Number.isInteger(seq) || seq < 1)) { console.error(HELP); return 2; }
@@ -39,7 +40,7 @@ async function main(argv) {
   }
   if (cmd === "verify") {
     if (!a || !b) { console.error(HELP); return 2; }
-    const v = await verifyOrder({ chain: a, paymentTx: b, rpc });
+    const v = await verifyOrder({ chain: a, paymentTx: b, rpc, beaconPacketHash, userSalt });
     if (asJson) { console.log(json(v)); }
     else for (const g of v.gates) console.log(`GATE ${g.gate}  ${g.status.padEnd(4)}  ${g.detail}`);
     if (!asJson && v.verdict === "WAIT") console.log("Not finished yet; run the same command again in a minute.");
