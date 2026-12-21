@@ -1,7 +1,8 @@
 # @trinity-cosmic-oracle/seed-anchor
 
-Provably fair server seeds that **nobody can pick** — not your operators, not a leaked database, not us. Anchor each seed to one **$2.50** Trinity Cosmic Oracle draw on **Base** or **Arbitrum One**.
-Contract (same address on both chains): **`0xf6D7335C95239DD697518e575cb0caFD5560099c`** · [trinityoracle.dev/seed-anchor](https://trinityoracle.dev/seed-anchor)
+**Off-chain provably fair casino/raffle server-seed anchoring ($2.50 flat)** with HMAC-SHA256 derivation on **Trinity Cosmic Oracle** — cosmic-fused, verifiable on-chain randomness for **Base** and **Arbitrum One** binding real-time space-weather telemetry from **7 live NOAA satellite feeds** (hashed every 60s into an append-only SHA-256 Merkle tree) to future **drand quicknet** pulses. Paid in Circle USDC or TWAP-quoted ETH — **no LINK token, no subscription**.
+
+Each draw locks to a future public [drand quicknet](https://drand.love) round, so nobody — including your operators, a leaked database, or the oracle operator — can know or choose the result in advance. Contract (same address on both chains): **`0xf6D7335C95239DD697518e575cb0caFD5560099c`** · Verify any order or live space-weather witness at [trinityoracle.dev](https://trinityoracle.dev/) · [Seed Anchor guide](https://trinityoracle.dev/seed-anchor).
 
 ```bash
 npx @trinity-cosmic-oracle/seed-anchor verify --seed abc --result 0xabababababababababababababababababababababababababababababababab

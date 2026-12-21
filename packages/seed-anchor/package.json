@@ -1,7 +1,7 @@
 {
   "name": "@trinity-cosmic-oracle/seed-anchor",
-  "description": "Provably fair seed anchoring for crypto casinos and sweepstakes: commit sha256(serverSeed), anchor it to one $2.50 Trinity Cosmic Oracle draw on Base or Arbitrum, derive HMAC-SHA256 game seeds, verify offline.",
-  "version": "1.0.0",
+  "description": "Off-chain provably fair casino/raffle server-seed anchoring ($2.50 flat, HMAC-SHA256 derivation) on Trinity Cosmic Oracle — cosmic-fused, verifiable on-chain randomness for Base and Arbitrum One binding 7 live NOAA satellite feeds (60s SHA-256 Merkle tree) to future drand quicknet pulses. No LINK token, no subscription.",
+  "version": "1.0.1",
   "license": "MIT",
   "author": "Trinity Cosmic Oracle <oracle@trinityoracle.dev>",
   "repository": {

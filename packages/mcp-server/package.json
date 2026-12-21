@@ -1,7 +1,7 @@
 {
   "name": "@trinity-cosmic-oracle/mcp-server",
-  "description": "Read-only MCP server for Trinity Cosmic Oracle: live $2.50 Scheduled (with Pre-Committed Cosmic Salting) & 50-draw Fast Lane quotes, order status, independent drand & Cosmic-Salt verification (verify_cosmic_draw), Fast Lane tx builders, Cosmic Beacon tools, and tested Solidity for Base and Arbitrum. Run with npx.",
-  "version": "1.3.0",
+  "description": "Read-only MCP server for Trinity Cosmic Oracle — cosmic-fused, verifiable on-chain randomness for Base and Arbitrum One binding 7 live NOAA satellite feeds (60s SHA-256 Merkle tree) to future drand quicknet pulses across three $2.50 flat tiers (Scheduled Draw, Seed Anchor, 50 Fast-Lane Draws). No LINK token, no subscription.",
+  "version": "1.3.1",
   "license": "MIT",
   "author": "Trinity Cosmic Oracle <oracle@trinityoracle.dev>",
   "repository": {
@@ -43,8 +43,8 @@
     "LICENSE"
   ],
   "dependencies": {
-    "@trinity-cosmic-oracle/sdk": "^1.3.0",
-    "@trinity-cosmic-oracle/seed-anchor": "^1.0.0",
+    "@trinity-cosmic-oracle/sdk": "^1.3.1",
+    "@trinity-cosmic-oracle/seed-anchor": "^1.0.1",
     "ethers": "^6.13.0"
   },
   "keywords": [

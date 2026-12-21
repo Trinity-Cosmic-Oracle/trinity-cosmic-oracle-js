@@ -12,7 +12,7 @@ import {
 } from "@trinity-cosmic-oracle/sdk";
 import { verifyAnchoredSeed, commitmentFor } from "@trinity-cosmic-oracle/seed-anchor";
 
-export const VERSION = "1.3.0";
+export const VERSION = "1.3.1";
 const require = createRequire(import.meta.url);
 const CONTRACTS_DIR = join(dirname(require.resolve("@trinity-cosmic-oracle/sdk/package.json")), "contracts");
 const CONTRACTS = {

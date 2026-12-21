@@ -1,30 +1,31 @@
 # @trinity-cosmic-oracle/sdk
 
-Verifiable on-chain randomness for **Base** and **Arbitrum One** in three **$2.50** tiers:
-- **Scheduled v2 (`0xf6D7335C95239DD697518e575cb0caFD5560099c`)** — $2.50 flat pull draw (2–3 min + 5-min finality window, 17-min refund) and Seed Anchor.
-- **Fast Lane v1 (`0x71F0Ab18dc561a1c468fAaF4E27F712E7305A9D3`)** — 50-draw $2.50 packs ($0.05/draw), ~4.5 s median delivery via on-chain EIP-2537 BLS12-381, push callback (`<= 150,000` gas), 3-min automatic refund.
+**Cosmic-fused, verifiable on-chain randomness for smart contracts on Base and Arbitrum One** — binding real-time space-weather telemetry from **7 live NOAA satellite feeds** (hashed every 60s into an append-only SHA-256 Merkle tree) to future **drand quicknet** pulses.
 
-No LINK, no subscription. Paid in Circle USDC or TWAP-quoted ETH · [trinityoracle.dev](https://trinityoracle.dev)
+Available in three **$2.50 flat** tiers (paid in Circle USDC or TWAP-quoted ETH — **no LINK token, no subscription**):
+
+* **1 Scheduled Draw ($2.50 flat)** — pull model (no callback), 2–3 min delivery + 5-min finality window, 17-min full refund, optional cosmic salting (`TRINITY_COSMIC_SALT_V1`). Contract: `0xf6D7335C95239DD697518e575cb0caFD5560099c`.
+* **1 Seed Anchor ($2.50 flat)** — off-chain provably fair casino/raffle server-seed anchoring with HMAC-SHA256 derivation. Contract: `0xf6D7335C95239DD697518e575cb0caFD5560099c`.
+* **50 Fast-Lane Draws ($2.50 pack / $0.05 single)** — on-chain EIP-2537 BLS12-381 verification over drand quicknet, ~4.5 s measured median delivery, push callback (`<= 150,000` gas), automatic 3-min refund. Contract: `0x71F0Ab18dc561a1c468fAaF4E27F712E7305A9D3`.
+
+Each draw locks to a future public [drand quicknet](https://drand.love) round, so nobody — including the oracle operator — can know or choose the result in advance. Anyone can independently verify any order or live space-weather witness at [trinityoracle.dev](https://trinityoracle.dev/).
 
 ```bash
 npx @trinity-cosmic-oracle/sdk verify base 0x4773c6a82d297e23122fc530944e7a36b5bd764d929226d2863cc5212d44fd59
 npx @trinity-cosmic-oracle/sdk verify-fast base 1
 ```
 
-Every draw is locked to a future public [drand quicknet](https://drand.love) round, so nobody — including the oracle operator — can know or choose the result in advance. The command above re-checks a real delivered order using only public chain RPCs and drand relays.
-
 | | |
 |---|---|
 | Chains | Base (8453), Arbitrum One (42161) |
-| Price | $2.50 flat in Circle USDC or quoted ETH, plus network gas |
-| Result arrives | usually 2–3 minutes after payment |
-| Final after | a 5-minute challenge window |
-| Refund | full $2.50 claimable if nothing is delivered within 17 minutes |
+| Price | $2.50 flat (1 Scheduled Draw, 1 Seed Anchor, or 50 Fast-Lane Draws at $0.05/draw) in Circle USDC or quoted ETH, plus network gas |
+| Scheduled v2 timing & refund | 2–3 min delivery + 5-min challenge window; 17-min full refund via `claimRefund` |
+| Fast Lane v1 timing & refund | ~4.5 s measured median callback (`<= 150,000` gas); 3-min automatic refund via `claimFastRefund` |
 | Source terms hash | `0x3d823e84110f9acee2dc0c0108d24732c8817cff92d838b32ac7e61bcd02f083` |
 | Verified source | BaseScan, Arbiscan, Sourcify |
 
-**Good fit:** scheduled raffles, NFT allowlists and reveals, tournament seeding, DAO / jury / grant-reviewer selection.
-**Not a fit:** instant dice or same-block games that need a result within seconds.
+**Good fit:** scheduled raffles, NFT allowlists and reveals, tournament seeding, DAO / jury / grant-reviewer selection, off-chain casino Seed Anchor, and fast on-chain dice/games (~4.5 s median callback).
+**Not a fit:** callbacks needing more than 150,000 gas, or sub-2-second same-block games.
 
 ## Install
 
