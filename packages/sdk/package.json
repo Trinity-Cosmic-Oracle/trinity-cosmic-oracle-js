@@ -3,7 +3,7 @@
   "description": "Cosmic-fused, verifiable on-chain randomness for smart contracts on Base and Arbitrum One — binding 7 live NOAA satellite feeds (60s SHA-256 Merkle tree) to future drand quicknet pulses in three $2.50 flat tiers: Scheduled Draw (TRINITY_COSMIC_SALT_V1), Seed Anchor, and 50 Fast-Lane Draws ($0.05/draw, EIP-2537 BLS12-381). No LINK token, no subscription.",
   "version": "1.3.1",
   "license": "MIT",
-  "author": "Trinity Cosmic Oracle <oracle@trinityoracle.dev>",
+  "author": "Trinity Cosmic Oracle",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Trinity-Cosmic-Oracle/trinity-cosmic-oracle-js.git",

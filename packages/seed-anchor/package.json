@@ -3,7 +3,7 @@
   "description": "Off-chain provably fair casino/raffle server-seed anchoring ($2.50 flat, HMAC-SHA256 derivation) on Trinity Cosmic Oracle — cosmic-fused, verifiable on-chain randomness for Base and Arbitrum One binding 7 live NOAA satellite feeds (60s SHA-256 Merkle tree) to future drand quicknet pulses. No LINK token, no subscription.",
   "version": "1.0.1",
   "license": "MIT",
-  "author": "Trinity Cosmic Oracle <oracle@trinityoracle.dev>",
+  "author": "Trinity Cosmic Oracle",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Trinity-Cosmic-Oracle/trinity-cosmic-oracle-js.git",
